@@ -5,10 +5,10 @@ export async function GET() {
   const keyPair = getAuthorityKeyPair();
   return NextResponse.json({
     service: "veritas-engine",
-    version: "3.0.0",
+    version: "3.5.0",
     status: "operational",
-    day: 10,
-    endpointCount: 13,
+    day: 11,
+    endpointCount: 14,
     openApiSpec: "/api/v1/openapi.json",
     modules: {
       cryptography: {

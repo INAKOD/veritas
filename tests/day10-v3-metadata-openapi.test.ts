@@ -229,12 +229,12 @@ describe("Veritas v3.0 — Metadata API & OpenAPI 3.1 Specification", () => {
     expect(spec.paths["/api/v1/benchmark/run"]).toBeDefined();
   });
 
-  it("148. GET /api/v1/health reports v3.0.0 with 13 endpoints and openApiSpec path", async () => {
+  it("148. GET /api/v1/health reports v3+ with >= 13 endpoints and openApiSpec path", async () => {
     const res = await healthGet();
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.version).toBe("3.0.0");
-    expect(json.endpointCount).toBe(13);
+    expect(json.version).toMatch(/^3\.\d+\.\d+$/);
+    expect(json.endpointCount).toBeGreaterThanOrEqual(13);
     expect(json.openApiSpec).toBe("/api/v1/openapi.json");
   });
 

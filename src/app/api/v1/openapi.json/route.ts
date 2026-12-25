@@ -38,6 +38,9 @@ export async function GET() {
       "/api/v1/analyze/metadata": {
         post: { summary: "Binary header, PDF incremental edits, AI generator & C2PA metadata audit", tags: ["Forensics"] },
       },
+      "/api/v1/analyze/full-audit": {
+        post: { summary: "Master orchestrator: runs all engines + Meta-Model + seals Ed25519 audit report", tags: ["Orchestrator"] },
+      },
       "/api/v1/analyze/live-frame": {
         post: { summary: "Live camera focus (Laplacian), glare, Sobel framing & Moiré anti-spoofing", tags: ["Vision"] },
       },

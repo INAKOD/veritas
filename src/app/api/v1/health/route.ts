@@ -5,9 +5,9 @@ export async function GET() {
   const keyPair = getAuthorityKeyPair();
   return NextResponse.json({
     service: "veritas-engine",
-    version: "1.0.0",
+    version: "2.0.0",
     status: "operational",
-    day: 7,
+    day: 10,
     modules: {
       cryptography: {
         status: "active",

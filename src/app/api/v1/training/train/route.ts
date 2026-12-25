@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  getDefaultTrainingDataset,
+  getActiveDataset,
   predictWithMetaModel,
   trainVeritasMetaModel,
   type LabeledVeritasSample,
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     const dataset: LabeledVeritasSample[] =
-      parsed.data.dataset ?? getDefaultTrainingDataset();
+      parsed.data.dataset ?? getActiveDataset();
 
     const model = trainVeritasMetaModel(dataset, {
       epochs: parsed.data.epochs,

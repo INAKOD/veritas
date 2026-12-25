@@ -21,7 +21,24 @@ import type {
   VeritasBenchmarkReport,
 } from "@/core/ml";
 
-type TabId = "certify" | "text" | "pixels" | "camera" | "ml";
+type TabId = "certify" | "text" | "pixels" | "camera" | "ml" | "project";
+
+interface ProjectAuditResponse {
+  projectName: string;
+  merkleRoot: string;
+  fileCount: number;
+  averageAiLikelihoodScore: number;
+  certificate: VeritasCertificate;
+  qrSvg: string;
+  fileAudits: Array<{
+    path: string;
+    sha256: string;
+    bytes: number;
+    aiLikelihoodScore: number;
+    charEntropy: number;
+    merkleProof: Array<{ position: "left" | "right"; hash: string }>;
+  }>;
+}
 
 interface TextApiResponse {
   textForensics: TextForensicsResult;
@@ -124,12 +141,85 @@ export default function VeritasStudioPage() {
   const [textLoading, setTextLoading] = useState(false);
   const [textResult, setTextResult] = useState<TextApiResponse | null>(null);
 
-  // --- Tab 3: Pixel Forensics (FFT 2D + ELA Heatmap + dHash) ---
+  // --- Tab 3: Pixel Forensics (FFT 2D + ELA Heatmap + dHash + OCR) ---
   const [pixelLoading, setPixelLoading] = useState(false);
   const [pixelLabel, setPixelLabel] = useState("Aucun échantillon analysé");
   const [pixelResult, setPixelResult] = useState<ForensicsApiResponse | null>(
     null
   );
+  const [uploadedImageDataUrl, setUploadedImageDataUrl] = useState<string>("");
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrText, setOcrText] = useState("");
+
+  // --- Tab 6: Multi-File Project Merkle Audit ---
+  const [projectName, setProjectName] = useState("Veritas-Audit-Demo");
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [projectResult, setProjectResult] =
+    useState<ProjectAuditResponse | null>(null);
+
+  function downloadCertificateJson(cert: VeritasCertificate, filename: string) {
+    const blob = new Blob([JSON.stringify(cert, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${filename}.veritas.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function runBrowserOcr() {
+    if (!uploadedImageDataUrl) return;
+    setOcrLoading(true);
+    setOcrText("");
+    try {
+      const { createWorker } = await import("tesseract.js");
+      const worker = await createWorker("fra+eng");
+      const { data } = await worker.recognize(uploadedImageDataUrl);
+      await worker.terminate();
+      setOcrText(data.text.trim() || "(Aucun texte lisible détecté)");
+    } catch {
+      setOcrText("Erreur OCR navigateur — réessayez avec une image plus nette.");
+    } finally {
+      setOcrLoading(false);
+    }
+  }
+
+  async function runProjectAudit(
+    files: Array<{ path: string; content: string }>,
+    name = projectName
+  ) {
+    setProjectLoading(true);
+    try {
+      const res = await fetch("/api/v1/certify/project", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectName: name,
+          author,
+          aiInvolvement: "assisted",
+          aiModelsUsed: ["Veritas-v2.0"],
+          files,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) setProjectResult(data);
+    } finally {
+      setProjectLoading(false);
+    }
+  }
+
+  async function handleMultiFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files: Array<{ path: string; content: string }> = [];
+    for (const f of Array.from(fileList).slice(0, 30)) {
+      const text = await f.text();
+      files.push({ path: f.name, content: text.slice(0, 150_000) });
+    }
+    void runProjectAudit(files, projectName);
+  }
 
   // --- Tab 4: Live Camera & Anti-Spoofing ---
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -379,6 +469,9 @@ export default function VeritasStudioPage() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = String(reader.result);
+      setUploadedImageDataUrl(dataUrl);
+      setOcrText("");
       const img = new Image();
       img.onload = () => {
         const size = 64;
@@ -413,25 +506,26 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v1.0 — Sprint Complet : Crypto +
-            Forensique + Caméra + IA Training + 105 Tests
+            <span className="dot" /> Veritas v2.0 — Plateforme Complète : Crypto
+            + Forensique + Caméra + OCR + IA Training + Projet Merkle (125 Tests)
           </div>
-          <h1 className="title">VERITAS Studio</h1>
+          <h1 className="title">VERITAS Studio v2.0</h1>
           <p className="subtitle">
             Plateforme complète de <strong>certification cryptographique</strong>{" "}
             (Ed25519, Merkle, QR Code),{" "}
             <strong>forensique mathématique</strong> (FFT 2D, ELA, Benford),{" "}
             <strong>caméra live anti-spoofing</strong>,{" "}
+            <strong>OCR navigateur</strong>,{" "}
             <strong>Méta-Modèle IA entraînable</strong> et{" "}
-            <strong>vérification factuelle</strong>.
+            <strong>audit de projet multi-fichiers</strong>.
           </p>
         </div>
         <div className="pill-row">
           <span className="pill">Ed25519 + Merkle</span>
           <span className="pill">FFT 2D & ELA</span>
-          <span className="pill">Caméra Anti-Spoof</span>
+          <span className="pill">OCR Tesseract</span>
           <span className="pill">ML Training API</span>
-          <span className="pill">105 Tests ✓</span>
+          <span className="pill">125 Tests ✓</span>
         </div>
       </header>
 
@@ -465,6 +559,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("ml")}
         >
           5. IA Training, Fact-Check & Benchmark
+        </button>
+        <button
+          className={`tab ${activeTab === "project" ? "active" : ""}`}
+          onClick={() => setActiveTab("project")}
+        >
+          6. Audit Projet Multi-Fichiers (Merkle)
         </button>
       </nav>
 
@@ -605,6 +705,17 @@ export default function VeritasStudioPage() {
                   </button>
                   <button className="btn btn-danger" onClick={simulateTamper}>
                     Simuler une falsification
+                  </button>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      downloadCertificateJson(
+                        certificate,
+                        certificate.payload.certificateId
+                      )
+                    }
+                  >
+                    Exporter .veritas.json
                   </button>
                 </div>
                 {verification && (
@@ -749,7 +860,7 @@ export default function VeritasStudioPage() {
             </p>
             <div className="field">
               <label htmlFor="img-upload">
-                Analyser une image locale (PNG/JPG/WebP)
+                Analyser une image locale (PNG/JPG/WebP) + OCR Tesseract
               </label>
               <input
                 id="img-upload"
@@ -759,6 +870,39 @@ export default function VeritasStudioPage() {
                 onChange={handleImageUpload}
               />
             </div>
+            {uploadedImageDataUrl && (
+              <div className="actions" style={{ marginBottom: "0.75rem" }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={runBrowserOcr}
+                  disabled={ocrLoading}
+                >
+                  {ocrLoading
+                    ? "OCR Tesseract en cours..."
+                    : "Lire le texte du document (OCR)"}
+                </button>
+                {ocrText && (
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setSampleText(ocrText);
+                      setActiveTab("text");
+                      void handleAnalyzeText(ocrText);
+                    }}
+                  >
+                    Analyser ce texte (Benford & IA)
+                  </button>
+                )}
+              </div>
+            )}
+            {ocrText && (
+              <div className="code-box" style={{ marginBottom: "0.75rem" }}>
+                <strong>Texte extrait (OCR Tesseract) :</strong>
+                <div style={{ marginTop: "0.35rem", whiteSpace: "pre-wrap" }}>
+                  {ocrText}
+                </div>
+              </div>
+            )}
             <div className="actions">
               <button
                 className="btn btn-secondary"
@@ -1192,6 +1336,125 @@ export default function VeritasStudioPage() {
                   {claimResult.explanation}
                 </p>
               </div>
+            )}
+          </section>
+        </div>
+      )}
+      {activeTab === "project" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Audit & Scellement de Projet Multi-Fichiers</h2>
+            <p className="panel-desc">
+              Sélectionnez plusieurs fichiers (code, contrats, rapports) :
+              Veritas calcule l’<strong>Arbre de Merkle</strong>, une{" "}
+              <strong>preuve d’inclusion par fichier</strong>, un audit IA
+              linguistique et un <strong>Certificat Ed25519 exportable</strong>.
+            </p>
+            <div className="field">
+              <label htmlFor="proj-name">Nom du projet à sceller</label>
+              <input
+                id="proj-name"
+                className="input"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="multi-files">
+                Importer plusieurs fichiers (.ts, .js, .py, .md, .txt, .json)
+              </label>
+              <input
+                id="multi-files"
+                type="file"
+                multiple
+                className="input"
+                onChange={handleMultiFileUpload}
+              />
+            </div>
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                disabled={projectLoading}
+                onClick={() =>
+                  runProjectAudit(
+                    [
+                      {
+                        path: "src/engine.ts",
+                        content:
+                          "export function verifyIntegrity(hash: string) { return hash.length === 64; }",
+                      },
+                      {
+                        path: "docs/contrat.txt",
+                        content:
+                          "Contrat officiel validé par INAKOD le 26/12/2026. Aucune clause modifiée.",
+                      },
+                      {
+                        path: "data/budget.csv",
+                        content: "poste,montant\nServeurs,1240\nAudit,2310\nTests,1490",
+                      },
+                      {
+                        path: "README.md",
+                        content: "# Projet Certifié par Veritas Merkle Engine",
+                      },
+                    ],
+                    projectName
+                  )
+                }
+              >
+                {projectLoading
+                  ? "Scellement Merkle..."
+                  : "Tester sur un Projet Démo (4 fichiers)"}
+              </button>
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2>Manifeste Merkle & Preuves par Fichier</h2>
+            {!projectResult ? (
+              <div className="code-box">
+                Importez des fichiers ou cliquez sur « Tester sur un Projet Démo
+                » pour générer le certificat Merkle multi-fichiers.
+              </div>
+            ) : (
+              <>
+                <div className="verdict ok">
+                  <strong>
+                    Projet Scellé : {projectResult.projectName} (
+                    {projectResult.fileCount} fichiers)
+                  </strong>
+                  <div style={{ fontSize: "0.82rem", marginTop: "0.3rem" }}>
+                    Racine de Merkle : <code>{projectResult.merkleRoot}</code>
+                  </div>
+                  <div style={{ fontSize: "0.82rem" }}>
+                    Score IA moyen estimé :{" "}
+                    <strong>{projectResult.averageAiLikelihoodScore}%</strong>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "0.9rem" }}>
+                  <ul className="check-list">
+                    {projectResult.fileAudits.map((fa) => (
+                      <li key={fa.path}>
+                        ✅ <strong>{fa.path}</strong> ({fa.bytes} o) — SHA-256{" "}
+                        <code>{fa.sha256.slice(0, 12)}…</code> · Preuve Merkle (
+                        {fa.merkleProof.length} étapes) · IA {fa.aiLikelihoodScore}%
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="actions">
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      downloadCertificateJson(
+                        projectResult.certificate,
+                        projectResult.projectName
+                      )
+                    }
+                  >
+                    Télécharger le Certificat Projet (.veritas.json)
+                  </button>
+                </div>
+              </>
             )}
           </section>
         </div>

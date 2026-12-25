@@ -41,7 +41,7 @@ describe("Veritas Day 3 — Live Vision API (/api/v1/analyze/live-frame)", () =>
     const res = await healthGet();
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.day).toBe(3);
+    expect(json.day).toBeGreaterThanOrEqual(3);
     expect(json.modules.visionLive.status).toBe("active");
     expect(json.modules.visionLive.algorithms).toContain("FFT-Moire-Anti-Spoofing");
   });

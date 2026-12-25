@@ -14,8 +14,14 @@ import type {
   VeritasTrustReport,
 } from "@/core/forensics";
 import type { LiveFrameAnalysisResult } from "@/core/vision";
+import type {
+  ClaimVerificationResult,
+  MetaPrediction,
+  TrainedMetaModel,
+  VeritasBenchmarkReport,
+} from "@/core/ml";
 
-type TabId = "certify" | "text" | "pixels" | "camera";
+type TabId = "certify" | "text" | "pixels" | "camera" | "ml";
 
 interface TextApiResponse {
   textForensics: TextForensicsResult;
@@ -133,6 +139,85 @@ export default function VeritasStudioPage() {
   const [liveResult, setLiveResult] = useState<LiveFrameAnalysisResult | null>(
     null
   );
+
+  // --- Tab 5: ML Meta-Model Training, Fact-Check & Adversarial Benchmark ---
+  const [trainEpochs, setTrainEpochs] = useState(300);
+  const [trainLoading, setTrainLoading] = useState(false);
+  const [trainedModel, setTrainedModel] = useState<TrainedMetaModel | null>(null);
+  const [samplePred, setSamplePred] = useState<MetaPrediction | null>(null);
+
+  const [claimText, setClaimText] = useState(
+    "Le contrat officiel porte sur un montant de 95000 euros."
+  );
+  const [claimSource, setClaimSource] = useState(
+    "Le contrat officiel porte sur un montant de 15000 euros validé par Veritas."
+  );
+  const [claimLoading, setClaimLoading] = useState(false);
+  const [claimResult, setClaimResult] = useState<ClaimVerificationResult | null>(
+    null
+  );
+
+  const [benchLoading, setBenchLoading] = useState(false);
+  const [benchReport, setBenchReport] = useState<VeritasBenchmarkReport | null>(
+    null
+  );
+
+  async function handleTrainModel() {
+    setTrainLoading(true);
+    try {
+      const res = await fetch("/api/v1/training/train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          epochs: trainEpochs,
+          predictFeatures: {
+            cryptoValid: 1,
+            fftAnomaly: 0.05,
+            elaTamper: 0.06,
+            textAiLikelihood: 0.14,
+            benfordAnomaly: 0.07,
+            spoofRisk: 0.02,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setTrainedModel(data.model);
+        setSamplePred(data.prediction);
+      }
+    } finally {
+      setTrainLoading(false);
+    }
+  }
+
+  async function handleVerifyClaim() {
+    setClaimLoading(true);
+    try {
+      const res = await fetch("/api/v1/analyze/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          claim: claimText,
+          sources: [claimSource],
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) setClaimResult(data);
+    } finally {
+      setClaimLoading(false);
+    }
+  }
+
+  async function handleRunBenchmark() {
+    setBenchLoading(true);
+    try {
+      const res = await fetch("/api/v1/benchmark/run", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) setBenchReport(data.report);
+    } finally {
+      setBenchLoading(false);
+    }
+  }
 
   async function startCamera() {
     setCameraError("");
@@ -328,22 +413,25 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v0.3 — Jour 3 : Crypto + Forensique
-            + Caméra Live Anti-Spoofing (71 Tests)
+            <span className="dot" /> Veritas v1.0 — Sprint Complet : Crypto +
+            Forensique + Caméra + IA Training + 105 Tests
           </div>
           <h1 className="title">VERITAS Studio</h1>
           <p className="subtitle">
-            Plateforme de <strong>certification cryptographique</strong>{" "}
+            Plateforme complète de <strong>certification cryptographique</strong>{" "}
             (Ed25519, Merkle, QR Code),{" "}
-            <strong>forensique mathématique</strong> (FFT 2D, ELA, Benford) et{" "}
-            <strong>scan caméra live anti-spoofing</strong>.
+            <strong>forensique mathématique</strong> (FFT 2D, ELA, Benford),{" "}
+            <strong>caméra live anti-spoofing</strong>,{" "}
+            <strong>Méta-Modèle IA entraînable</strong> et{" "}
+            <strong>vérification factuelle</strong>.
           </p>
         </div>
         <div className="pill-row">
           <span className="pill">Ed25519 + Merkle</span>
           <span className="pill">FFT 2D & ELA</span>
           <span className="pill">Caméra Anti-Spoof</span>
-          <span className="pill">71 Tests ✓</span>
+          <span className="pill">ML Training API</span>
+          <span className="pill">105 Tests ✓</span>
         </div>
       </header>
 
@@ -371,6 +459,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("camera")}
         >
           4. Caméra Live & Anti-Spoofing
+        </button>
+        <button
+          className={`tab ${activeTab === "ml" ? "active" : ""}`}
+          onClick={() => setActiveTab("ml")}
+        >
+          5. IA Training, Fact-Check & Benchmark
         </button>
       </nav>
 
@@ -930,6 +1024,174 @@ export default function VeritasStudioPage() {
                   </ul>
                 </div>
               </>
+            )}
+          </section>
+        </div>
+      )}
+      {activeTab === "ml" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Entraîner le Méta-Modèle Veritas (API MLOps)</h2>
+            <p className="panel-desc">
+              Entraînez le classifieur logistique régularisé L2 par descente de
+              gradient sur les 6 dimensions forensiques (Crypto, FFT, ELA,
+              Texte, Benford, Spoof).
+            </p>
+            <div className="field">
+              <label htmlFor="epochs">Nombre d’époques ({trainEpochs})</label>
+              <input
+                id="epochs"
+                type="range"
+                min={50}
+                max={800}
+                step={50}
+                value={trainEpochs}
+                onChange={(e) => setTrainEpochs(Number(e.target.value))}
+                style={{ width: "100%" }}
+              />
+            </div>
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                onClick={handleTrainModel}
+                disabled={trainLoading}
+              >
+                {trainLoading
+                  ? "Entraînement..."
+                  : "Lancer l'Entraînement (/api/v1/training/train)"}
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={handleRunBenchmark}
+                disabled={benchLoading}
+              >
+                {benchLoading
+                  ? "Benchmark..."
+                  : "Exécuter le Benchmark Adversarial (10 Attaques)"}
+              </button>
+            </div>
+
+            {trainedModel && (
+              <>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">F1-Score</div>
+                    <div className="metric-val">
+                      {(trainedModel.metrics.f1Score * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">ROC-AUC</div>
+                    <div className="metric-val">
+                      {(trainedModel.metrics.rocAuc * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Accuracy</div>
+                    <div className="metric-val">
+                      {(trainedModel.metrics.accuracy * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Final Loss</div>
+                    <div className="metric-val">{trainedModel.finalLoss}</div>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "1rem" }}>
+                  <div>
+                    <strong>Modèle :</strong> {trainedModel.version} (
+                    {trainedModel.sampleCount} échantillons)
+                  </div>
+                  <div>
+                    <strong>Matrice de Confusion :</strong> TP=
+                    {trainedModel.metrics.confusionMatrix.tp}, TN=
+                    {trainedModel.metrics.confusionMatrix.tn}, FP=
+                    {trainedModel.metrics.confusionMatrix.fp}, FN=
+                    {trainedModel.metrics.confusionMatrix.fn}
+                  </div>
+                  {samplePred && (
+                    <div>
+                      <strong>Inférence Test :</strong>{" "}
+                      {samplePred.predictedClass} (Score Authenticité :{" "}
+                      {samplePred.authenticityScore}/100)
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {benchReport && (
+              <div
+                className={`verdict ${
+                  benchReport.passRatePercent === 100 ? "ok" : "fail"
+                }`}
+              >
+                <strong>
+                  Benchmark Adversarial : {benchReport.passedCases} /{" "}
+                  {benchReport.totalCases} ({benchReport.passRatePercent}%) en{" "}
+                  {benchReport.durationMs} ms
+                </strong>
+                <ul className="check-list">
+                  {benchReport.cases.map((c) => (
+                    <li key={c.id}>
+                      {c.passed ? "✅" : "❌"} <code>{c.id}</code> [{c.category}]{" "}
+                      {c.name} — {c.detail}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2>Vérification Factuelle (Claim NLI)</h2>
+            <p className="panel-desc">
+              Comparez une affirmation extraite d’un document face à une source
+              officielle pour repérer les contradictions numériques ou de
+              polarité.
+            </p>
+            <div className="field">
+              <label htmlFor="claim-text">Affirmation à vérifier</label>
+              <textarea
+                id="claim-text"
+                className="textarea"
+                style={{ minHeight: "90px" }}
+                value={claimText}
+                onChange={(e) => setClaimText(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="claim-source">Source officielle de référence</label>
+              <textarea
+                id="claim-source"
+                className="textarea"
+                style={{ minHeight: "90px" }}
+                value={claimSource}
+                onChange={(e) => setClaimSource(e.target.value)}
+              />
+            </div>
+            <button
+              className="btn btn-primary"
+              onClick={handleVerifyClaim}
+              disabled={claimLoading}
+            >
+              {claimLoading ? "Vérification..." : "Vérifier l'affirmation"}
+            </button>
+
+            {claimResult && (
+              <div
+                className={`verdict ${
+                  claimResult.verdict === "SUPPORTED" ? "ok" : "fail"
+                }`}
+              >
+                <strong>
+                  Verdict : {claimResult.verdict} (Confiance :{" "}
+                  {claimResult.confidence}%)
+                </strong>
+                <p style={{ fontSize: "0.88rem", marginTop: "0.3rem" }}>
+                  {claimResult.explanation}
+                </p>
+              </div>
             )}
           </section>
         </div>

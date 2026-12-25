@@ -5,9 +5,9 @@ export async function GET() {
   const keyPair = getAuthorityKeyPair();
   return NextResponse.json({
     service: "veritas-engine",
-    version: "0.3.0",
+    version: "1.0.0",
     status: "operational",
-    day: 3,
+    day: 7,
     modules: {
       cryptography: {
         status: "active",
@@ -34,8 +34,21 @@ export async function GET() {
           "FFT-Moire-Anti-Spoofing",
         ],
       },
-      aiModels: { status: "scheduled_day_4" },
-      trainingApi: { status: "scheduled_day_5" },
+      aiModels: {
+        status: "active",
+        algorithms: [
+          "Veritas-Meta-Classifier-L2-Logistic",
+          "Claim-Fact-NLI-Coherence",
+        ],
+      },
+      trainingApi: {
+        status: "active",
+        endpoints: [
+          "/api/v1/training/train",
+          "/api/v1/analyze/claim",
+          "/api/v1/benchmark/run",
+        ],
+      },
     },
     timestamp: new Date().toISOString(),
   });

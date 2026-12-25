@@ -1,36 +1,48 @@
-# VERITAS — AI Provenance, Forensics & Certification Engine
+# VERITAS — AI Provenance, Forensics & Certification Engine (v1.0)
 
-**Veritas** est une plateforme d'intelligence artificielle et de cryptographie conçue pour **vérifier, analyser, prouver et certifier** l'authenticité des documents, textes, images, flux vidéo et projets numériques — et déterminer de manière transparente si une IA ou une falsification est intervenue.
+[![Démo Live Vercel](https://img.shields.io/badge/Tester_Veritas_Live-veritas--nine--theta.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://veritas-nine-theta.vercel.app)
+![Tests](https://img.shields.io/badge/Tests_Automatis%C3%A9s-105%2F105_PASS-0ea5e9?style=for-the-badge)
+![License](https://img.shields.io/badge/License-All_Rights_Reserved-ef4444?style=for-the-badge)
 
-## Objectifs du projet (Sprint 7 jours)
+**Veritas** est une plateforme complète d'intelligence artificielle, de forensique mathématique, de vision anti-spoofing et de certification cryptographique permettant de **vérifier, prouver et certifier** l'authenticité des documents, contenus et projets numériques.
 
-1. **Certification Cryptographique** : Empreintes SHA-256, Arbres de Merkle, signatures Ed25519 et QR codes vérifiables (inspiré du standard C2PA).
-2. **Moteur Mathématique & Forensique** : Transformée de Fourier Rapide (FFT 2D), Error Level Analysis (ELA), Loi de Benford, hachage perceptuel (pHash/dHash), perplexité et burstiness.
-3. **Vision & Caméra Live** : Scan de documents filmés, redressement de perspective, OCR et détection anti-spoofing (écran vs papier réel).
-4. **Ensemble Open Source & Méta-Modèle** : Fusion de modèles open source (vision, détection IA, NLI fact-checking) + méta-classifieur entraîné sur mesure.
-5. **API Boostée (Inférence & Entraînement)** : API FastAPI modulaire (`/analyze`, `/certify`, `/datasets`, `/training`, `/benchmark`).
-6. **Batterie de 80+ Tests Automatisés** : Tests unitaires, forensiques, adversariaux et de performance.
+- **Démo interactive en ligne** : https://veritas-nine-theta.vercel.app
+- **Étude complète, Carte Mentale & Architecture Visuelle** : [docs/ETUDE_ET_MINDMAP.md](./docs/ETUDE_ET_MINDMAP.md)
 
-## Architecture prévue
+![Carte Mentale VERITAS](./docs/assets/veritas-mindmap.jpg)
 
-```text
-veritas/
-├── api/            # API FastAPI (analyse, certification, datasets, training, benchmark)
-├── core/           # Cryptographie (Ed25519, Merkle), maths & forensique (FFT, ELA, Benford)
-├── models/         # Modèles open source & méta-modèle Veritas
-├── vision/         # Pipeline caméra live, anti-spoofing & OCR
-├── tests/          # Suite de 80+ tests automatisés
-├── index.html      # Portail web Veritas (déployé sur Vercel)
-└── README.md
+---
+
+## Architecture & Modules Implémentés (v1.0)
+
+1. **Moteur Cryptographique (`src/core/crypto/`)** : SHA-256 déterministe, JSON canonique, **Arbre de Merkle** avec preuves d'inclusion, signatures asymétriques **Ed25519**, certificats `veritas-cert-v1` (statut IA) et **QR Code SVG vérifiable**.
+2. **Moteur Mathématique & Forensique (`src/core/forensics/`)** : **FFT 2D (Cooley-Tukey)**, **Error Level Analysis / SRM Heatmap**, **Loi de Benford** ($\chi^2$, MAD, KL-Divergence), **Entropie de Shannon / Burstiness**, **dHash 64-bit + Hamming**, et **Veritas Trust Score (0–100)**.
+3. **Moteur Vision & Caméra Live (`src/core/vision/`)** : Netteté par variance du Laplacien, détection de reflets spéculaires d'écran, cadrage **Sobel 2D** et **anti-spoofing Moiré temps réel**.
+4. **Cerveau IA, Training & Benchmark (`src/core/ml/`)** : **Méta-Modèle Veritas entraînable** (régression logistique L2 par descente de gradient + F1/ROC-AUC/Matrice de Confusion), **Vérificateur Factuel (Claim NLI)** et **Benchmark Adversarial Live**.
+
+## API REST Complète (`/api/v1/*`)
+
+| Endpoint | Méthode | Rôle |
+| :--- | :---: | :--- |
+| `/api/v1/health` | `GET` | État du moteur, version et modules actifs |
+| `/api/v1/certify/sign` | `POST` | Scelle un document/projet (Ed25519 + Merkle + QR Code) |
+| `/api/v1/certify/verify` | `POST` | Vérifie signature, empreinte et intégrité au bit près |
+| `/api/v1/analyze/text` | `POST` | Entropie, Burstiness, détection statistique IA & Benford |
+| `/api/v1/analyze/forensics` | `POST` | FFT 2D, ELA Heatmap, dHash & Loi de Benford |
+| `/api/v1/analyze/live-frame` | `POST` | Scan caméra live & anti-spoofing (papier vs écran) |
+| `/api/v1/analyze/claim` | `POST` | Vérification factuelle d'une affirmation face à des sources |
+| `/api/v1/training/train` | `POST` | Entraîne le Méta-Modèle Veritas et retourne F1 / ROC-AUC |
+| `/api/v1/benchmark/run` | `GET / POST` | Exécute la suite de 10 attaques adversariales en direct |
+
+## Lancer en local & Exécuter les 105 tests
+
+```bash
+npm install
+npm test        # 105 tests automatisés (Crypto, Maths, Vision, ML, Adversarial, API)
+npm run build   # Build de production Next.js
+npm run dev     # http://localhost:3000
 ```
 
-## Statut
+## Propriété Intellectuelle
 
-- [x] Espace local, dépôt GitHub public et projet Vercel initialisés
-- [ ] Jour 1 : Socle API FastAPI + Module cryptographique + 15 premiers tests
-- [ ] Jour 2 : Moteur mathématique & forensique (FFT, ELA, Benford, pHash)
-- [ ] Jour 3 : Vision, OCR & Caméra Live (WebSocket + anti-spoofing)
-- [ ] Jour 4 : Jumelage des modèles open source (Vision, Texte IA, NLI)
-- [ ] Jour 5 : API d'entraînement & Méta-Modèle Veritas
-- [ ] Jour 6 : 80+ tests automatisés & stress-tests adversariaux
-- [ ] Jour 7 : Interface complète & documentation
+© 2026 **INAKOD** — *All Rights Reserved* (voir [LICENSE](./LICENSE)).

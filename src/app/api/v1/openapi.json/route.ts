@@ -5,7 +5,7 @@ export async function GET() {
     openapi: "3.1.0",
     info: {
       title: "Veritas — AI Provenance, Forensics & Certification API",
-      version: "3.0.0",
+      version: "4.0.0",
       description:
         "Complete REST API for cryptographic document/project certification (Ed25519, SHA-256, Merkle Trees, QR), mathematical forensics (FFT 2D, ELA, Benford, Entropy/Burstiness, dHash, Binary Metadata), Live Camera Anti-Spoofing, Claim NLI Verification, Trainable Meta-Model MLOps, and Adversarial Benchmarking.",
     },
@@ -40,6 +40,9 @@ export async function GET() {
       },
       "/api/v1/analyze/full-audit": {
         post: { summary: "Master orchestrator: runs all engines + Meta-Model + seals Ed25519 audit report", tags: ["Orchestrator"] },
+      },
+      "/api/v1/analyze/diff": {
+        post: { summary: "Semantic, numeric & AI-rewrite provenance diff between two document versions", tags: ["Forensics"] },
       },
       "/api/v1/analyze/live-frame": {
         post: { summary: "Live camera focus (Laplacian), glare, Sobel framing & Moiré anti-spoofing", tags: ["Vision"] },

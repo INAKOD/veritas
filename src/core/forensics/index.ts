@@ -5,3 +5,4 @@ export * from "./textStats";
 export * from "./phash";
 export * from "./trustScore";
 export * from "./metadata";
+export * from "./diff";

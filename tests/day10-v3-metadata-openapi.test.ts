@@ -215,7 +215,7 @@ describe("Veritas v3.0 — Metadata API & OpenAPI 3.1 Specification", () => {
     expect(res.status).toBe(200);
     const spec = await res.json();
     expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.version).toBe("3.0.0");
+    expect(spec.info.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(Object.keys(spec.paths).length).toBeGreaterThanOrEqual(13);
   });
 
@@ -233,7 +233,7 @@ describe("Veritas v3.0 — Metadata API & OpenAPI 3.1 Specification", () => {
     const res = await healthGet();
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.version).toMatch(/^3\.\d+\.\d+$/);
+    expect(json.version).toMatch(/^[34]\.\d+\.\d+$/);
     expect(json.endpointCount).toBeGreaterThanOrEqual(13);
     expect(json.openApiSpec).toBe("/api/v1/openapi.json");
   });

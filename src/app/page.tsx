@@ -11,6 +11,7 @@ import type {
   ElaResidualAnalysis,
   Fft2DAnalysis,
   MetadataForensicsResult,
+  ProvenanceDiffResult,
   TextForensicsResult,
   VeritasTrustReport,
 } from "@/core/forensics";
@@ -29,7 +30,20 @@ type TabId =
   | "camera"
   | "ml"
   | "project"
-  | "metadata";
+  | "metadata"
+  | "master";
+
+interface MasterAuditResponse {
+  auditSummary: {
+    title: string;
+    auditedAt: string;
+    enginesExecuted: string[];
+    trustScore: number;
+    trustVerdict: string;
+    metaPrediction: MetaPrediction;
+  };
+  auditCertificate?: VeritasCertificate;
+}
 
 interface ProjectAuditResponse {
   projectName: string;
@@ -171,6 +185,101 @@ export default function VeritasStudioPage() {
   const [metaResult, setMetaResult] = useState<MetadataForensicsResult | null>(
     null
   );
+
+  // --- Tab 8: Master Full-Audit, Provenance Diff & HD Mind Map Gallery ---
+  const [masterLoading, setMasterLoading] = useState(false);
+  const [masterResult, setMasterResult] = useState<MasterAuditResponse | null>(
+    null
+  );
+  const [diffOriginal, setDiffOriginal] = useState(
+    "Contrat signé : montant total 12500 EUR, livraison prévue le 15 mars 2026."
+  );
+  const [diffModified, setDiffModified] = useState(
+    "Contrat signé : montant total 92500 EUR, livraison prévue le 15 mars 2026."
+  );
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffResult, setDiffResult] = useState<ProvenanceDiffResult | null>(
+    null
+  );
+
+  async function runMasterScenario(kind: "authentic" | "attack") {
+    setMasterLoading(true);
+    try {
+      const payload =
+        kind === "authentic"
+          ? {
+              title: "Dossier Officiel Authentique",
+              author,
+              text: "Rapport annuel certifié ! Les comptes de 2026 ont été vérifiés manuellement sur pièces originales. Zéro falsification.",
+              numbers: Array.from({ length: 30 }, (_, i) =>
+                Math.round(Math.pow(1.12, i + 1) * 10)
+              ),
+              pixelMatrix: makePresetMatrix("natural"),
+              claim: "Les comptes de 2026 ont été vérifiés sur pièces originales.",
+              sources: [
+                "Rapport annuel certifié : les comptes de 2026 ont été vérifiés manuellement sur pièces originales.",
+              ],
+              sealAuditReport: true,
+            }
+          : {
+              title: "Attaque Multi-Vecteurs (Fraude + Moiré)",
+              author,
+              text: "Le système analyse les documents avec une grande précision. Le module vérifie les données avec une grande rigueur. Le moteur calcule les scores avec une grande fiabilité.",
+              numbers: Array.from({ length: 35 }, (_, i) => 900 + i),
+              pixelMatrix: makePresetMatrix("moire"),
+              claim: "Le montant officiel validé est de 950000 euros.",
+              sources: ["Le montant officiel validé est de 15000 euros."],
+              sealAuditReport: true,
+            };
+
+      const res = await fetch("/api/v1/analyze/full-audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) setMasterResult(data);
+    } finally {
+      setMasterLoading(false);
+    }
+  }
+
+  async function handleRunDiff() {
+    setDiffLoading(true);
+    try {
+      const res = await fetch("/api/v1/analyze/diff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          originalText: diffOriginal,
+          modifiedText: diffModified,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) setDiffResult(data);
+    } finally {
+      setDiffLoading(false);
+    }
+  }
+
+  function openPrintableAuditReport(report: MasterAuditResponse) {
+    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport Officiel Veritas — ${report.auditSummary.title}</title>
+      <style>body{font-family:Segoe UI,Arial,sans-serif;max-width:820px;margin:2rem auto;padding:2rem;color:#0f172a;line-height:1.6}
+      h1{color:#0284c7;border-bottom:2px solid #0284c7;padding-bottom:.5rem}
+      .box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:1rem;margin:1rem 0}
+      code{font-family:Consolas,monospace;font-size:.85rem;word-break:break-all}</style></head>
+      <body><h1>VERITAS — Rapport Officiel d'Audit & Provenance</h1>
+      <div class="box"><strong>Dossier :</strong> ${report.auditSummary.title}<br/>
+      <strong>Date UTC :</strong> ${report.auditSummary.auditedAt}<br/>
+      <strong>Veritas Trust Score :</strong> ${report.auditSummary.trustScore} / 100 (${report.auditSummary.trustVerdict})<br/>
+      <strong>Prédiction Méta-Modèle :</strong> ${report.auditSummary.metaPrediction.predictedClass} (Authenticité ${report.auditSummary.metaPrediction.authenticityScore}%)<br/>
+      <strong>Moteurs exécutés :</strong> ${report.auditSummary.enginesExecuted.join(", ")}</div>
+      ${report.auditCertificate ? `<div class="box"><strong>Certificat Ed25519 du Rapport :</strong><br/>ID : <code>${report.auditCertificate.payload.certificateId}</code><br/>Merkle Root : <code>${report.auditCertificate.payload.merkleRoot}</code><br/>Signature : <code>${report.auditCertificate.signatureBase64}</code></div>` : ""}
+      <p style="font-size:.85rem;color:#64748b">Généré par Veritas v4.0 (INAKOD) — Imprimez en PDF via Ctrl+P.</p></body></html>`;
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener");
+  }
 
   async function runMetadataAudit(
     fileBase64: string,
@@ -580,26 +689,24 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v3.0 — Enterprise Suite : Crypto +
-            Forensique + Caméra + OCR + ML + Merkle + Métadonnées & OpenAPI (150
-            Tests)
+            <span className="dot" /> Veritas v4.0 — Édition Finale : 15 APIs +
+            8 Onglets + CI GitHub + 180 Tests Automatisés
           </div>
-          <h1 className="title">VERITAS Studio v3.0</h1>
+          <h1 className="title">VERITAS Studio v4.0</h1>
           <p className="subtitle">
             Plateforme complète de <strong>certification cryptographique</strong>{" "}
             (Ed25519, Merkle, QR Code),{" "}
             <strong>forensique mathématique & métadonnées binaires</strong> (FFT
-            2D, ELA, Benford, PDF/PNG/C2PA),{" "}
+            2D, ELA, Benford, Diff IA, PDF/PNG/C2PA),{" "}
             <strong>caméra live anti-spoofing + OCR</strong> et{" "}
-            <strong>API MLOps OpenAPI 3.1 (13 endpoints)</strong>.
+            <strong>Master Audit Orchestrator (15 endpoints OpenAPI 3.1)</strong>.
           </p>
         </div>
         <div className="pill-row">
           <span className="pill">Ed25519 + Merkle</span>
-          <span className="pill">FFT 2D & ELA</span>
-          <span className="pill">PDF / C2PA Audit</span>
-          <span className="pill">13 APIs OpenAPI</span>
-          <span className="pill">150 Tests ✓</span>
+          <span className="pill">15 APIs OpenAPI</span>
+          <span className="pill">CI GitHub ✓</span>
+          <span className="pill">180 Tests ✓</span>
         </div>
       </header>
 
@@ -645,6 +752,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("metadata")}
         >
           7. Métadonnées (PDF/PNG/C2PA) & API
+        </button>
+        <button
+          className={`tab ${activeTab === "master" ? "active" : ""}`}
+          onClick={() => setActiveTab("master")}
+        >
+          8. Master Audit, Diff IA & Mind Map
         </button>
       </nav>
 
@@ -1662,6 +1775,153 @@ export default function VeritasStudioPage() {
                 </div>
               </>
             )}
+          </section>
+        </div>
+      )}
+      {activeTab === "master" && (
+        <div style={{ display: "grid", gap: "1.5rem" }}>
+          <div className="grid-2">
+            <section className="panel">
+              <h2>Master Audit Complet (Tous les Moteurs en 1 Clic)</h2>
+              <p className="panel-desc">
+                Exécute simultanément Crypto, Texte, Benford, FFT 2D, ELA,
+                dHash, Claim NLI + Méta-Modèle Veritas et scelle le rapport
+                d’audit en Ed25519.
+              </p>
+              <div className="actions">
+                <button
+                  className="btn btn-primary"
+                  disabled={masterLoading}
+                  onClick={() => runMasterScenario("authentic")}
+                >
+                  {masterLoading
+                    ? "Audit..."
+                    : "Scénario A : Dossier Authentique"}
+                </button>
+                <button
+                  className="btn btn-danger"
+                  disabled={masterLoading}
+                  onClick={() => runMasterScenario("attack")}
+                >
+                  Scénario B : Attaque Multi-Vecteurs
+                </button>
+              </div>
+              {masterResult && (
+                <div
+                  className={`verdict ${
+                    masterResult.auditSummary.trustScore >= 60 ? "ok" : "fail"
+                  }`}
+                >
+                  <strong>
+                    {masterResult.auditSummary.title} — Score :{" "}
+                    {masterResult.auditSummary.trustScore}/100 (
+                    {masterResult.auditSummary.trustVerdict})
+                  </strong>
+                  <div style={{ fontSize: "0.84rem", marginTop: "0.35rem" }}>
+                    Méta-Modèle :{" "}
+                    <strong>
+                      {masterResult.auditSummary.metaPrediction.predictedClass}
+                    </strong>{" "}
+                    (Authenticité{" "}
+                    {masterResult.auditSummary.metaPrediction.authenticityScore}
+                    %) · Moteurs :{" "}
+                    {masterResult.auditSummary.enginesExecuted.join(", ")}
+                  </div>
+                  <div className="actions">
+                    <button
+                      className="btn btn-secondary"
+                      onClick={() => openPrintableAuditReport(masterResult)}
+                    >
+                      Exporter Rapport Officiel (PDF / HTML)
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="panel">
+              <h2>Diff de Provenance & Détection de Réécriture IA</h2>
+              <p className="panel-desc">
+                Compare deux versions d’un document pour détecter toute
+                altération de chiffres ou réécriture stylistique par IA.
+              </p>
+              <div className="field">
+                <label htmlFor="diff-orig">Version Originale</label>
+                <textarea
+                  id="diff-orig"
+                  className="textarea"
+                  style={{ minHeight: "72px" }}
+                  value={diffOriginal}
+                  onChange={(e) => setDiffOriginal(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="diff-mod">Version Modifiée</label>
+                <textarea
+                  id="diff-mod"
+                  className="textarea"
+                  style={{ minHeight: "72px" }}
+                  value={diffModified}
+                  onChange={(e) => setDiffModified(e.target.value)}
+                />
+              </div>
+              <button
+                className="btn btn-primary"
+                onClick={handleRunDiff}
+                disabled={diffLoading}
+              >
+                {diffLoading ? "Comparaison..." : "Comparer les deux versions"}
+              </button>
+              {diffResult && (
+                <div
+                  className={`verdict ${
+                    diffResult.identical ? "ok" : "fail"
+                  }`}
+                >
+                  <strong>Verdict : {diffResult.verdict}</strong>
+                  <p style={{ fontSize: "0.85rem", marginTop: "0.25rem" }}>
+                    {diffResult.summary}
+                  </p>
+                  <div style={{ fontSize: "0.8rem", marginTop: "0.3rem" }}>
+                    Taux de changement : {(diffResult.changeRatio * 100).toFixed(1)}% ·
+                    Chiffres altérés :{" "}
+                    {diffResult.numericChanges.numbersAltered ? "OUI" : "NON"} ·
+                    Variation IA : {diffResult.aiShift.delta >= 0 ? "+" : ""}
+                    {diffResult.aiShift.delta} pts
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+
+          <section className="panel">
+            <h2>Galerie Visuelle HD — Mind Map, Architecture & Feuille de Route</h2>
+            <p className="panel-desc">
+              Vue complète du projet Veritas pour les présentations, jurys de
+              concours et recruteurs.
+            </p>
+            <div className="grid-2">
+              <img
+                src="/visuals/veritas-mindmap.jpg"
+                alt="Carte Mentale VERITAS"
+                style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
+              />
+              <img
+                src="/visuals/veritas-architecture.jpg"
+                alt="Architecture Système VERITAS"
+                style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
+              />
+            </div>
+            <img
+              src="/visuals/veritas-roadmap-7days.jpg"
+              alt="Feuille de Route 7 Jours VERITAS"
+              style={{
+                width: "100%",
+                marginTop: "1rem",
+                borderRadius: "12px",
+                border: "1px solid #1e293b",
+              }}
+            />
           </section>
         </div>
       )}

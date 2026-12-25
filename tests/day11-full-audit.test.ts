@@ -216,7 +216,7 @@ describe("Veritas v3.5 — Master Orchestrator (/api/v1/analyze/full-audit)", ()
     const res = await healthGet();
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.version).toMatch(/^[34]\.\d+\.\d+$/);
+    expect(json.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(json.endpointCount).toBeGreaterThanOrEqual(14);
   });
 

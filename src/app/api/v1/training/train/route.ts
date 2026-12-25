@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   getActiveDataset,
   predictWithMetaModel,
+  setActiveTrainedModel,
   trainVeritasMetaModel,
   type LabeledVeritasSample,
 } from "@/core/ml";
@@ -53,6 +54,7 @@ export async function POST(request: NextRequest) {
       learningRate: parsed.data.learningRate,
       l2Lambda: parsed.data.l2Lambda,
     });
+    setActiveTrainedModel(model);
 
     const prediction = parsed.data.predictFeatures
       ? predictWithMetaModel(model, parsed.data.predictFeatures)

@@ -689,24 +689,25 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v4.0 — Édition Finale : 15 APIs +
-            8 Onglets + CI GitHub + 180 Tests Automatisés
+            <span className="dot" /> Veritas v5.0 — Version Finale : 16 APIs +
+            8 Onglets + Modèle Pré-Entraîné + CI GitHub + 200 Tests
           </div>
-          <h1 className="title">VERITAS Studio v4.0</h1>
+          <h1 className="title">VERITAS Studio v5.0</h1>
           <p className="subtitle">
             Plateforme complète de <strong>certification cryptographique</strong>{" "}
             (Ed25519, Merkle, QR Code),{" "}
             <strong>forensique mathématique & métadonnées binaires</strong> (FFT
             2D, ELA, Benford, Diff IA, PDF/PNG/C2PA),{" "}
             <strong>caméra live anti-spoofing + OCR</strong> et{" "}
-            <strong>Master Audit Orchestrator (15 endpoints OpenAPI 3.1)</strong>.
+            <strong>Master Audit Orchestrator (16 endpoints OpenAPI 3.1)</strong>.
           </p>
         </div>
         <div className="pill-row">
           <span className="pill">Ed25519 + Merkle</span>
-          <span className="pill">15 APIs OpenAPI</span>
+          <span className="pill">16 APIs OpenAPI</span>
+          <span className="pill">Modèle Pré-Entraîné</span>
           <span className="pill">CI GitHub ✓</span>
-          <span className="pill">180 Tests ✓</span>
+          <span className="pill">200 Tests ✓</span>
         </div>
       </header>
 

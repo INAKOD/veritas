@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
   AiInvolvementLevel,
   VerificationResult,
@@ -13,8 +13,9 @@ import type {
   TextForensicsResult,
   VeritasTrustReport,
 } from "@/core/forensics";
+import type { LiveFrameAnalysisResult } from "@/core/vision";
 
-type TabId = "certify" | "text" | "pixels";
+type TabId = "certify" | "text" | "pixels" | "camera";
 
 interface TextApiResponse {
   textForensics: TextForensicsResult;
@@ -54,6 +55,39 @@ function makePresetMatrix(kind: "natural" | "tampered" | "moire"): number[][] {
   return mat;
 }
 
+function makeCameraPreset(kind: "paper" | "blurry" | "screen"): number[][] {
+  const size = 32;
+  if (kind === "blurry") {
+    return Array.from({ length: size }, (_, y) =>
+      Array.from({ length: size }, (_, x) =>
+        Math.round(125 + 6 * Math.sin((x + y) / 10))
+      )
+    );
+  }
+  if (kind === "screen") {
+    return Array.from({ length: size }, (_, y) =>
+      Array.from({ length: size }, (_, x) => {
+        if (y < 6 && x < 24) return 252; // specular glare band
+        return Math.round(
+          135 +
+            85 *
+              Math.sin((2 * Math.PI * x) / 4) *
+              Math.cos((2 * Math.PI * y) / 4)
+        );
+      })
+    );
+  }
+  // Crisp physical paper document on dark desk with clean text lines
+  return Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) => {
+      const inDoc = x >= 4 && x <= 27 && y >= 4 && y <= 27;
+      if (!inDoc) return 35;
+      const isTextLine = y % 4 === 0 && x >= 7 && x <= 24 && (x % 3 !== 0);
+      return isTextLine ? 55 : 210;
+    })
+  );
+}
+
 export default function VeritasStudioPage() {
   const [activeTab, setActiveTab] = useState<TabId>("certify");
 
@@ -90,6 +124,86 @@ export default function VeritasStudioPage() {
   const [pixelResult, setPixelResult] = useState<ForensicsApiResponse | null>(
     null
   );
+
+  // --- Tab 4: Live Camera & Anti-Spoofing ---
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveResult, setLiveResult] = useState<LiveFrameAnalysisResult | null>(
+    null
+  );
+
+  async function startCamera() {
+    setCameraError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCameraActive(true);
+    } catch {
+      setCameraError(
+        "Caméra indisponible ou permission refusée — utilisez les presets de simulation ci-dessous."
+      );
+    }
+  }
+
+  function stopCamera() {
+    const stream = videoRef.current?.srcObject as MediaStream | null;
+    stream?.getTracks().forEach((t) => t.stop());
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCameraActive(false);
+  }
+
+  async function analyzeLiveMatrix(
+    matrix: number[][],
+    source: "webcam" | "simulation"
+  ) {
+    setLiveLoading(true);
+    try {
+      const res = await fetch("/api/v1/analyze/live-frame", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pixelMatrix: matrix, source }),
+      });
+      const data = await res.json();
+      if (res.ok) setLiveResult(data);
+    } finally {
+      setLiveLoading(false);
+    }
+  }
+
+  function captureWebcamFrame() {
+    const video = videoRef.current;
+    if (!video || !cameraActive) return;
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, size, size);
+    const { data } = ctx.getImageData(0, 0, size, size);
+    const matrix: number[][] = [];
+    for (let y = 0; y < size; y++) {
+      const row: number[] = [];
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        row.push(
+          Math.round(
+            0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
+          )
+        );
+      }
+      matrix.push(row);
+    }
+    void analyzeLiveMatrix(matrix, "webcam");
+  }
 
   async function handleSign() {
     setSigning(true);
@@ -214,23 +328,22 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v0.2 — Jour 2 : Crypto + Moteur
-            Mathématique & Forensique (51 Tests)
+            <span className="dot" /> Veritas v0.3 — Jour 3 : Crypto + Forensique
+            + Caméra Live Anti-Spoofing (71 Tests)
           </div>
           <h1 className="title">VERITAS Studio</h1>
           <p className="subtitle">
             Plateforme de <strong>certification cryptographique</strong>{" "}
-            (Ed25519, Merkle, QR Code) et de{" "}
-            <strong>forensique mathématique</strong> (FFT 2D, ELA Heatmap, Loi
-            de Benford, Entropie/Burstiness, dHash).
+            (Ed25519, Merkle, QR Code),{" "}
+            <strong>forensique mathématique</strong> (FFT 2D, ELA, Benford) et{" "}
+            <strong>scan caméra live anti-spoofing</strong>.
           </p>
         </div>
         <div className="pill-row">
           <span className="pill">Ed25519 + Merkle</span>
-          <span className="pill">FFT 2D</span>
-          <span className="pill">ELA Heatmap</span>
-          <span className="pill">Loi de Benford</span>
-          <span className="pill">51 Tests ✓</span>
+          <span className="pill">FFT 2D & ELA</span>
+          <span className="pill">Caméra Anti-Spoof</span>
+          <span className="pill">71 Tests ✓</span>
         </div>
       </header>
 
@@ -252,6 +365,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("pixels")}
         >
           3. Forensique Pixels (FFT 2D, ELA & dHash)
+        </button>
+        <button
+          className={`tab ${activeTab === "camera" ? "active" : ""}`}
+          onClick={() => setActiveTab("camera")}
+        >
+          4. Caméra Live & Anti-Spoofing
         </button>
       </nav>
 
@@ -674,6 +793,142 @@ export default function VeritasStudioPage() {
                     </div>
                   </div>
                 )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
+      {activeTab === "camera" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Veritas Live Cam — Scan Document Physique</h2>
+            <p className="panel-desc">
+              Filmez un document en direct : Veritas vérifie la netteté
+              (Laplacien), le cadrage (Sobel), les reflets spéculaires et
+              l’effet Moiré (FFT 2D) pour distinguer un vrai papier d’un écran.
+            </p>
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              style={{
+                width: "100%",
+                maxHeight: "240px",
+                background: "#050811",
+                borderRadius: "12px",
+                border: "1px solid #1e293b",
+                objectFit: "cover",
+              }}
+            />
+            {cameraError && (
+              <p style={{ color: "#fbbf24", fontSize: "0.84rem", marginTop: "0.5rem" }}>
+                {cameraError}
+              </p>
+            )}
+            <div className="actions">
+              {!cameraActive ? (
+                <button className="btn btn-primary" onClick={startCamera}>
+                  Activer la Caméra
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="btn btn-primary"
+                    onClick={captureWebcamFrame}
+                    disabled={liveLoading}
+                  >
+                    {liveLoading ? "Analyse..." : "Capturer & Analyser"}
+                  </button>
+                  <button className="btn btn-secondary" onClick={stopCamera}>
+                    Couper la Caméra
+                  </button>
+                </>
+              )}
+            </div>
+            <div className="actions" style={{ marginTop: "0.9rem" }}>
+              <button
+                className="btn btn-secondary"
+                disabled={liveLoading}
+                onClick={() =>
+                  analyzeLiveMatrix(makeCameraPreset("paper"), "simulation")
+                }
+              >
+                Simuler : Vrai Papier Net
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={liveLoading}
+                onClick={() =>
+                  analyzeLiveMatrix(makeCameraPreset("blurry"), "simulation")
+                }
+              >
+                Simuler : Capture Floue
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={liveLoading}
+                onClick={() =>
+                  analyzeLiveMatrix(makeCameraPreset("screen"), "simulation")
+                }
+              >
+                Simuler : Écran Filmé (Spoof)
+              </button>
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2>Diagnostic Optique & Anti-Spoofing</h2>
+            {!liveResult ? (
+              <div className="code-box">
+                Activez votre caméra ou cliquez sur un preset de simulation pour
+                lancer le diagnostic anti-spoofing en temps réel.
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`verdict ${
+                    liveResult.isRealPaperLikely ? "ok" : "fail"
+                  }`}
+                >
+                  <strong>
+                    Verdict : {liveResult.verdict} — Risque Spoof :{" "}
+                    {liveResult.spoofRiskScore}%
+                  </strong>
+                </div>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">Netteté (Laplacien)</div>
+                    <div className="metric-val">
+                      {liveResult.quality.laplacianVariance}
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Reflets Écran</div>
+                    <div className="metric-val">
+                      {(liveResult.quality.glareRatio * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Cadrage Sobel</div>
+                    <div className="metric-val">
+                      {(liveResult.framing.boundingBox.coverageRatio * 100).toFixed(0)}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Moiré FFT 2D</div>
+                    <div className="metric-val">
+                      {liveResult.fft.moireSuspected ? "DÉTECTÉ" : "NON"}
+                    </div>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "1rem" }}>
+                  <strong>Recommandations Veritas :</strong>
+                  <ul className="check-list">
+                    {liveResult.recommendations.map((r, i) => (
+                      <li key={i}>• {r}</li>
+                    ))}
+                  </ul>
+                </div>
               </>
             )}
           </section>

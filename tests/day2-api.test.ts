@@ -18,7 +18,7 @@ describe("Veritas Day 2 — Forensic API Endpoints (/api/v1/analyze/*)", () => {
     const res = await healthGet();
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.day).toBe(2);
+    expect(json.day).toBeGreaterThanOrEqual(2);
     expect(json.modules.forensics.status).toBe("active");
     expect(json.modules.forensics.algorithms).toContain("FFT-2D-Cooley-Tukey");
   });

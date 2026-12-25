@@ -146,7 +146,9 @@ export function analyzeFft2D(matrix: number[][]): Fft2DAnalysis {
         else highEnergy += magSq;
 
         const mag = Math.sqrt(magSq);
-        if (r >= 2) {
+        // True screen Moiré and synthetic grid artifacts live in mid-to-high frequencies (normR >= 0.25),
+        // avoiding false positives from low-frequency document borders or smooth illumination gradients.
+        if (normR >= 0.25) {
           if (mag > nonDcMaxMag) nonDcMaxMag = mag;
           nonDcSumMag += mag;
           nonDcCount++;
@@ -162,8 +164,9 @@ export function analyzeFft2D(matrix: number[][]): Fft2DAnalysis {
   const meanMag = nonDcCount > 0 ? nonDcSumMag / nonDcCount : 1;
   const peakToMeanRatio = meanMag > 1e-9 ? nonDcMaxMag / meanMag : 0;
 
-  // Periodic screen recapture (Moiré) produces sharp isolated spectral peaks
-  const moireSuspected = peakToMeanRatio > 14 && totalEnergy > 100;
+  // Periodic screen recapture (Moiré) produces sharp isolated mid/high-frequency spectral peaks
+  const moireSuspected =
+    peakToMeanRatio > 14 && (midEnergy + highEnergy) / safeTotal > 0.12 && totalEnergy > 100;
 
   // Heuristic spectral anomaly score (periodic peaks or unnatural high-freq deficit/excess)
   let anomaly = 0;

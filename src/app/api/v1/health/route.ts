@@ -5,16 +5,26 @@ export async function GET() {
   const keyPair = getAuthorityKeyPair();
   return NextResponse.json({
     service: "veritas-engine",
-    version: "0.1.0",
+    version: "0.2.0",
     status: "operational",
-    day: 1,
+    day: 2,
     modules: {
       cryptography: {
         status: "active",
         algorithms: ["SHA-256", "Ed25519", "Merkle-Tree-DomainSeparated"],
         authorityKeyId: keyPair.keyId,
       },
-      forensics: { status: "scheduled_day_2" },
+      forensics: {
+        status: "active",
+        algorithms: [
+          "FFT-2D-Cooley-Tukey",
+          "ELA-SRM-Laplacian-Heatmap",
+          "Benford-Law-Chi2-MAD-KL",
+          "Shannon-Entropy-Burstiness",
+          "dHash-64bit-Hamming",
+          "Veritas-Trust-Score-v1",
+        ],
+      },
       visionLive: { status: "scheduled_day_3" },
       aiModels: { status: "scheduled_day_4" },
       trainingApi: { status: "scheduled_day_5" },

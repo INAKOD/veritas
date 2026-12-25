@@ -6,26 +6,88 @@ import type {
   VerificationResult,
   VeritasCertificate,
 } from "@/core/crypto/signer";
+import type {
+  BenfordAnalysis,
+  ElaResidualAnalysis,
+  Fft2DAnalysis,
+  TextForensicsResult,
+  VeritasTrustReport,
+} from "@/core/forensics";
+
+type TabId = "certify" | "text" | "pixels";
+
+interface TextApiResponse {
+  textForensics: TextForensicsResult;
+  benford: BenfordAnalysis;
+  trustReport: VeritasTrustReport;
+}
+
+interface ForensicsApiResponse {
+  fft?: Fft2DAnalysis;
+  ela?: ElaResidualAnalysis;
+  dHash?: string;
+  trustReport: VeritasTrustReport;
+}
+
+function makePresetMatrix(kind: "natural" | "tampered" | "moire"): number[][] {
+  const size = 32;
+  const mat = Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) => {
+      if (kind === "moire") {
+        return Math.round(
+          128 +
+            90 *
+              Math.sin((2 * Math.PI * x) / 4) *
+              Math.cos((2 * Math.PI * y) / 4)
+        );
+      }
+      return Math.round(((x + y) / (2 * size)) * 210 + 20);
+    })
+  );
+  if (kind === "tampered") {
+    for (let y = 6; y < 14; y++) {
+      for (let x = 16; x < 24; x++) {
+        mat[y][x] = (x + y) % 2 === 0 ? 250 : 5;
+      }
+    }
+  }
+  return mat;
+}
 
 export default function VeritasStudioPage() {
+  const [activeTab, setActiveTab] = useState<TabId>("certify");
+
+  // --- Tab 1: Certification ---
   const [title, setTitle] = useState("Rapport d'Audit Veritas");
   const [author, setAuthor] = useState("INAKOD");
   const [aiInvolvement, setAiInvolvement] =
     useState<AiInvolvementLevel>("assisted");
-  const [aiModels, setAiModels] = useState("Veritas-v0.1, Qwen2.5");
+  const [aiModels, setAiModels] = useState("Veritas-v0.2, Qwen2.5");
   const [content, setContent] = useState(
     "Ce document est certifié cryptographiquement par Veritas (SHA-256 + Arbre de Merkle + Signature Ed25519). Toute modification d'un seul caractère sera immédiatement détectée."
   );
-
   const [signing, setSigning] = useState(false);
   const [certificate, setCertificate] = useState<VeritasCertificate | null>(
     null
   );
   const [qrSvg, setQrSvg] = useState<string>("");
-
   const [verifyContent, setVerifyContent] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [verification, setVerification] = useState<VerificationResult | null>(
+    null
+  );
+
+  // --- Tab 2: Text & Benford Forensics ---
+  const [sampleText, setSampleText] = useState(
+    "Incroyable ! Hier soir, j'ai testé Veritas sur trois factures papier complètement froissées. Résultat ? Zéro erreur. Même quand un collègue a tenté de modifier un chiffre dans le total annuel (1240, 2310, 1490, 3120, 1890, 4210, 1150, 2780, 5400, 1980, 1340, 2190, 3650, 1080, 2450, 6120, 1760, 2890, 1520, 3910, 1410, 2670), le moteur a validé la distribution naturelle."
+  );
+  const [textLoading, setTextLoading] = useState(false);
+  const [textResult, setTextResult] = useState<TextApiResponse | null>(null);
+
+  // --- Tab 3: Pixel Forensics (FFT 2D + ELA Heatmap + dHash) ---
+  const [pixelLoading, setPixelLoading] = useState(false);
+  const [pixelLabel, setPixelLabel] = useState("Aucun échantillon analysé");
+  const [pixelResult, setPixelResult] = useState<ForensicsApiResponse | null>(
     null
   );
 
@@ -66,15 +128,10 @@ export default function VeritasStudioPage() {
       const res = await fetch("/api/v1/certify/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          certificate,
-          content: targetContent,
-        }),
+        body: JSON.stringify({ certificate, content: targetContent }),
       });
       const data = await res.json();
-      if (res.ok) {
-        setVerification(data);
-      }
+      if (res.ok) setVerification(data);
     } finally {
       setVerifying(false);
     }
@@ -86,205 +143,542 @@ export default function VeritasStudioPage() {
     void handleVerify(tampered);
   }
 
+  async function handleAnalyzeText(customText?: string) {
+    setTextLoading(true);
+    try {
+      const target = customText ?? sampleText;
+      const res = await fetch("/api/v1/analyze/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: target }),
+      });
+      const data = await res.json();
+      if (res.ok) setTextResult(data);
+    } finally {
+      setTextLoading(false);
+    }
+  }
+
+  async function runPixelForensics(matrix: number[][], label: string) {
+    setPixelLoading(true);
+    setPixelLabel(label);
+    try {
+      const res = await fetch("/api/v1/analyze/forensics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pixelMatrix: matrix, blockSize: 4 }),
+      });
+      const data = await res.json();
+      if (res.ok) setPixelResult(data);
+    } finally {
+      setPixelLoading(false);
+    }
+  }
+
+  function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 64;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        const matrix: number[][] = [];
+        for (let y = 0; y < size; y++) {
+          const row: number[] = [];
+          for (let x = 0; x < size; x++) {
+            const idx = (y * size + x) * 4;
+            const gray = Math.round(
+              0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
+            );
+            row.push(gray);
+          }
+          matrix.push(row);
+        }
+        void runPixelForensics(matrix, `Image uploadée : ${file.name} (64×64)`);
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
   return (
     <div className="wrap">
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v0.1 — Jour 1 : Preuve
-            Cryptographique Active
+            <span className="dot" /> Veritas v0.2 — Jour 2 : Crypto + Moteur
+            Mathématique & Forensique (51 Tests)
           </div>
           <h1 className="title">VERITAS Studio</h1>
           <p className="subtitle">
-            Certifiez un document ou un projet avec signature asymétrique{" "}
-            <strong>Ed25519</strong>, empreinte <strong>SHA-256</strong>,{" "}
-            <strong>Arbre de Merkle</strong> et <strong>QR Code</strong>{" "}
-            vérifiable.
+            Plateforme de <strong>certification cryptographique</strong>{" "}
+            (Ed25519, Merkle, QR Code) et de{" "}
+            <strong>forensique mathématique</strong> (FFT 2D, ELA Heatmap, Loi
+            de Benford, Entropie/Burstiness, dHash).
           </p>
         </div>
         <div className="pill-row">
-          <span className="pill">Ed25519</span>
-          <span className="pill">SHA-256</span>
-          <span className="pill">Merkle Tree</span>
-          <span className="pill">API /api/v1/*</span>
+          <span className="pill">Ed25519 + Merkle</span>
+          <span className="pill">FFT 2D</span>
+          <span className="pill">ELA Heatmap</span>
+          <span className="pill">Loi de Benford</span>
+          <span className="pill">51 Tests ✓</span>
         </div>
       </header>
 
-      <div className="grid-2">
-        <section className="panel">
-          <h2>1. Certifier un Document / Contenu</h2>
-          <p className="panel-desc">
-            Générez un passeport cryptographique infalsifiable prouvant
-            l’intégrité et le niveau d’intervention de l’IA.
-          </p>
+      <nav className="tabs">
+        <button
+          className={`tab ${activeTab === "certify" ? "active" : ""}`}
+          onClick={() => setActiveTab("certify")}
+        >
+          1. Certification & Preuve Crypto
+        </button>
+        <button
+          className={`tab ${activeTab === "text" ? "active" : ""}`}
+          onClick={() => setActiveTab("text")}
+        >
+          2. Forensique Texte & Loi de Benford
+        </button>
+        <button
+          className={`tab ${activeTab === "pixels" ? "active" : ""}`}
+          onClick={() => setActiveTab("pixels")}
+        >
+          3. Forensique Pixels (FFT 2D, ELA & dHash)
+        </button>
+      </nav>
 
-          <div className="field">
-            <label htmlFor="title">Titre du document / projet</label>
-            <input
-              id="title"
-              className="input"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="author">Auteur / Organisation</label>
-            <input
-              id="author"
-              className="input"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="ai">Niveau d’intervention IA</label>
-            <select
-              id="ai"
-              className="select"
-              value={aiInvolvement}
-              onChange={(e) =>
-                setAiInvolvement(e.target.value as AiInvolvementLevel)
-              }
-            >
-              <option value="none">0 % IA — 100 % Humain</option>
-              <option value="assisted">Assisté par IA</option>
-              <option value="modified">Modifié par IA</option>
-              <option value="generated">Généré par IA</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="models">Modèles IA utilisés (optionnel)</label>
-            <input
-              id="models"
-              className="input"
-              value={aiModels}
-              onChange={(e) => setAiModels(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="content">Contenu à sceller</label>
-            <textarea
-              id="content"
-              className="textarea"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-            />
-          </div>
-
-          <div className="actions">
-            <button
-              className="btn btn-primary"
-              onClick={handleSign}
-              disabled={signing}
-            >
-              {signing ? "Signature en cours..." : "Sceller & Générer Certificat"}
-            </button>
-          </div>
-        </section>
-
-        <section className="panel">
-          <h2>2. Certificat Veritas & Vérification Live</h2>
-          <p className="panel-desc">
-            Testez la vérification cryptographique ou simulez une falsification
-            d’un seul caractère.
-          </p>
-
-          {!certificate ? (
-            <div className="code-box">
-              Cliquez sur « Sceller & Générer Certificat » à gauche pour créer
-              votre premier certificat Ed25519 + QR Code.
+      {activeTab === "certify" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Certifier un Document / Contenu</h2>
+            <p className="panel-desc">
+              Générez un passeport cryptographique infalsifiable prouvant
+              l’intégrité et le niveau d’intervention de l’IA.
+            </p>
+            <div className="field">
+              <label htmlFor="title">Titre du document / projet</label>
+              <input
+                id="title"
+                className="input"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </div>
-          ) : (
-            <>
-              <div className="code-box">
-                <div>
-                  <strong>ID :</strong> {certificate.payload.certificateId}
-                </div>
-                <div>
-                  <strong>SHA-256 :</strong> {certificate.payload.contentSha256}
-                </div>
-                <div>
-                  <strong>Merkle Root :</strong> {certificate.payload.merkleRoot}
-                </div>
-                <div>
-                  <strong>Intervention IA :</strong>{" "}
-                  {certificate.payload.aiInvolvement}
-                </div>
-                <div>
-                  <strong>Clé :</strong> {certificate.payload.keyId} (Ed25519)
-                </div>
-              </div>
+            <div className="field">
+              <label htmlFor="author">Auteur / Organisation</label>
+              <input
+                id="author"
+                className="input"
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ai">Niveau d’intervention IA</label>
+              <select
+                id="ai"
+                className="select"
+                value={aiInvolvement}
+                onChange={(e) =>
+                  setAiInvolvement(e.target.value as AiInvolvementLevel)
+                }
+              >
+                <option value="none">0 % IA — 100 % Humain</option>
+                <option value="assisted">Assisté par IA</option>
+                <option value="modified">Modifié par IA</option>
+                <option value="generated">Généré par IA</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="models">Modèles IA utilisés</label>
+              <input
+                id="models"
+                className="input"
+                value={aiModels}
+                onChange={(e) => setAiModels(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="content">Contenu à sceller</label>
+              <textarea
+                id="content"
+                className="textarea"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+              />
+            </div>
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                onClick={handleSign}
+                disabled={signing}
+              >
+                {signing ? "Signature..." : "Sceller & Générer Certificat"}
+              </button>
+            </div>
+          </section>
 
-              {qrSvg && (
-                <div className="qr-wrap">
-                  <div
-                    className="qr-svg"
-                    dangerouslySetInnerHTML={{ __html: qrSvg }}
-                  />
-                  <div style={{ fontSize: "0.84rem", color: "#94a3b8" }}>
-                    <strong style={{ color: "#f1f5f9", display: "block" }}>
-                      QR Code de Provenance Veritas
-                    </strong>
-                    Embarque l’ID du certificat, l’empreinte SHA-256, la racine
-                    de Merkle, le statut IA et l’horodatage.
+          <section className="panel">
+            <h2>Certificat Veritas & Vérification Live</h2>
+            <p className="panel-desc">
+              Testez la vérification cryptographique ou simulez une
+              falsification d’un seul caractère.
+            </p>
+            {!certificate ? (
+              <div className="code-box">
+                Cliquez sur « Sceller & Générer Certificat » à gauche pour créer
+                votre certificat Ed25519 + QR Code.
+              </div>
+            ) : (
+              <>
+                <div className="code-box">
+                  <div>
+                    <strong>ID :</strong> {certificate.payload.certificateId}
+                  </div>
+                  <div>
+                    <strong>SHA-256 :</strong>{" "}
+                    {certificate.payload.contentSha256}
+                  </div>
+                  <div>
+                    <strong>Merkle Root :</strong>{" "}
+                    {certificate.payload.merkleRoot}
+                  </div>
+                  <div>
+                    <strong>Intervention IA :</strong>{" "}
+                    {certificate.payload.aiInvolvement}
                   </div>
                 </div>
-              )}
+                {qrSvg && (
+                  <div className="qr-wrap">
+                    <div
+                      className="qr-svg"
+                      dangerouslySetInnerHTML={{ __html: qrSvg }}
+                    />
+                    <div style={{ fontSize: "0.84rem", color: "#94a3b8" }}>
+                      <strong style={{ color: "#f1f5f9", display: "block" }}>
+                        QR Code de Provenance Veritas
+                      </strong>
+                      Embarque l’ID, SHA-256, racine de Merkle, statut IA et
+                      horodatage.
+                    </div>
+                  </div>
+                )}
+                <div className="field" style={{ marginTop: "1rem" }}>
+                  <label htmlFor="verify-content">
+                    Contenu à vérifier face au certificat
+                  </label>
+                  <textarea
+                    id="verify-content"
+                    className="textarea"
+                    value={verifyContent}
+                    onChange={(e) => setVerifyContent(e.target.value)}
+                  />
+                </div>
+                <div className="actions">
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => handleVerify()}
+                    disabled={verifying}
+                  >
+                    {verifying ? "Vérification..." : "Vérifier l'authenticité"}
+                  </button>
+                  <button className="btn btn-danger" onClick={simulateTamper}>
+                    Simuler une falsification
+                  </button>
+                </div>
+                {verification && (
+                  <div
+                    className={`verdict ${verification.valid ? "ok" : "fail"}`}
+                  >
+                    <strong>
+                      Verdict : {verification.verdict} —{" "}
+                      {verification.valid ? "VALIDE" : "ALERTE FALSIFICATION"}
+                    </strong>
+                    <p style={{ fontSize: "0.88rem", marginTop: "0.3rem" }}>
+                      {verification.summary}
+                    </p>
+                    <ul className="check-list">
+                      {verification.checks.map((c) => (
+                        <li key={c.name}>
+                          {c.passed ? "✅" : "❌"} <code>{c.name}</code> —{" "}
+                          {c.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
 
-              <div className="field" style={{ marginTop: "1rem" }}>
-                <label htmlFor="verify-content">
-                  Contenu à vérifier face au certificat
-                </label>
-                <textarea
-                  id="verify-content"
-                  className="textarea"
-                  value={verifyContent}
-                  onChange={(e) => setVerifyContent(e.target.value)}
-                />
+      {activeTab === "text" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Laboratoire Forensique Texte & Chiffres</h2>
+            <p className="panel-desc">
+              Calcule l’entropie de Shannon, la burstiness, la richesse lexicale
+              et audite automatiquement les chiffres selon la Loi de Benford.
+            </p>
+            <div className="actions" style={{ marginBottom: "1rem" }}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  const t =
+                    "Le système analyse les documents numériques avec une grande précision technique. Le module vérifie les métadonnées internes avec une grande rigueur analytique. Le moteur calcule les indicateurs statistiques avec une grande fiabilité globale. Le service génère les rapports complets avec une grande clarté visuelle. Montants : 890, 910, 880, 920, 950, 870, 930, 895, 915, 940, 860, 905, 885, 925, 945, 875, 935, 900, 912, 948, 865, 932.";
+                  setSampleText(t);
+                  void handleAnalyzeText(t);
+                }}
+              >
+                Preset : Texte IA + Chiffres Falsifiés
+              </button>
+            </div>
+            <div className="field">
+              <label htmlFor="sample-text">Texte / Document à analyser</label>
+              <textarea
+                id="sample-text"
+                className="textarea"
+                style={{ minHeight: "180px" }}
+                value={sampleText}
+                onChange={(e) => setSampleText(e.target.value)}
+              />
+            </div>
+            <button
+              className="btn btn-primary"
+              onClick={() => handleAnalyzeText()}
+              disabled={textLoading}
+            >
+              {textLoading
+                ? "Calcul mathématique..."
+                : "Lancer l'analyse mathématique"}
+            </button>
+          </section>
+
+          <section className="panel">
+            <h2>Résultats Statistiques & Loi de Benford</h2>
+            {!textResult ? (
+              <div className="code-box">
+                Cliquez sur « Lancer l’analyse mathématique » pour calculer
+                l’Entropie, la Burstiness et la Loi de Benford.
               </div>
-
-              <div className="actions">
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => handleVerify()}
-                  disabled={verifying}
-                >
-                  {verifying ? "Vérification..." : "Vérifier l'authenticité"}
-                </button>
-                <button className="btn btn-danger" onClick={simulateTamper}>
-                  Simuler une falsification
-                </button>
-              </div>
-
-              {verification && (
+            ) : (
+              <>
                 <div
-                  className={`verdict ${verification.valid ? "ok" : "fail"}`}
+                  className={`verdict ${
+                    textResult.trustReport.trustScore >= 60 ? "ok" : "fail"
+                  }`}
                 >
                   <strong>
-                    Verdict : {verification.verdict} —{" "}
-                    {verification.valid ? "VALIDE" : "ALERTE FALSIFICATION"}
+                    Veritas Trust Score : {textResult.trustReport.trustScore} /
+                    100 ({textResult.trustReport.verdict})
                   </strong>
-                  <p style={{ fontSize: "0.88rem", marginTop: "0.3rem" }}>
-                    {verification.summary}
-                  </p>
+                </div>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">Probabilité IA (Stat.)</div>
+                    <div className="metric-val">
+                      {textResult.textForensics.aiLikelihoodScore}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Burstiness</div>
+                    <div className="metric-val">
+                      {textResult.textForensics.burstiness}
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Entropie Shannon</div>
+                    <div className="metric-val">
+                      {textResult.textForensics.charEntropy} b
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Benford MAD</div>
+                    <div className="metric-val">
+                      {textResult.benford.meanAbsoluteDeviation}
+                    </div>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "1rem" }}>
+                  <div>
+                    <strong>Benford ({textResult.benford.sampleSize} chiffres) :</strong>{" "}
+                    {textResult.benford.conformity} —{" "}
+                    {textResult.benford.interpretation}
+                  </div>
                   <ul className="check-list">
-                    {verification.checks.map((c) => (
-                      <li key={c.name}>
-                        {c.passed ? "✅" : "❌"} <code>{c.name}</code> —{" "}
-                        {c.detail}
-                      </li>
+                    {textResult.textForensics.signals.map((s, i) => (
+                      <li key={i}>• {s}</li>
                     ))}
                   </ul>
                 </div>
-              )}
-            </>
-          )}
-        </section>
-      </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === "pixels" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Laboratoire Pixels : FFT 2D, ELA & dHash</h2>
+            <p className="panel-desc">
+              Uploadez n’importe quelle image ou testez nos échantillons
+              mathématiques (gradient naturel, retouche collée, écran moiré).
+            </p>
+            <div className="field">
+              <label htmlFor="img-upload">
+                Analyser une image locale (PNG/JPG/WebP)
+              </label>
+              <input
+                id="img-upload"
+                type="file"
+                accept="image/*"
+                className="input"
+                onChange={handleImageUpload}
+              />
+            </div>
+            <div className="actions">
+              <button
+                className="btn btn-secondary"
+                disabled={pixelLoading}
+                onClick={() =>
+                  runPixelForensics(
+                    makePresetMatrix("natural"),
+                    "Preset : Image Naturelle"
+                  )
+                }
+              >
+                Tester Image Naturelle
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={pixelLoading}
+                onClick={() =>
+                  runPixelForensics(
+                    makePresetMatrix("tampered"),
+                    "Preset : Zone Retouchée / Collée"
+                  )
+                }
+              >
+                Tester Zone Retouchée (ELA)
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={pixelLoading}
+                onClick={() =>
+                  runPixelForensics(
+                    makePresetMatrix("moire"),
+                    "Preset : Écran Filmé (Moiré FFT)"
+                  )
+                }
+              >
+                Tester Écran Moiré (FFT 2D)
+              </button>
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2>Heatmap Forensique & Spectre FFT 2D</h2>
+            <p className="panel-desc">{pixelLabel}</p>
+            {!pixelResult ? (
+              <div className="code-box">
+                Choisissez un preset ou uploadez une image à gauche pour lancer
+                la FFT 2D, l’ELA et le hachage perceptuel dHash.
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`verdict ${
+                    pixelResult.trustReport.trustScore >= 60 ? "ok" : "fail"
+                  }`}
+                >
+                  <strong>
+                    Veritas Trust Score : {pixelResult.trustReport.trustScore} /
+                    100 ({pixelResult.trustReport.verdict})
+                  </strong>
+                </div>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">Anomalie FFT 2D</div>
+                    <div className="metric-val">
+                      {pixelResult.fft?.aiSpectralAnomalyScore ?? 0}/100
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Moiré / Écran</div>
+                    <div className="metric-val">
+                      {pixelResult.fft?.moireSuspected ? "ALERTE" : "OK"}
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Score Retouche ELA</div>
+                    <div className="metric-val">
+                      {pixelResult.ela?.tamperScore ?? 0}/100
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">dHash (64-bit)</div>
+                    <div className="metric-val" style={{ fontSize: "0.9rem" }}>
+                      {pixelResult.dHash}
+                    </div>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "1rem" }}>
+                  <div>
+                    <strong>FFT 2D :</strong> {pixelResult.fft?.interpretation}
+                  </div>
+                  <div style={{ marginTop: "0.4rem" }}>
+                    <strong>ELA :</strong> {pixelResult.ela?.interpretation}
+                  </div>
+                </div>
+                {pixelResult.ela && (
+                  <div>
+                    <div
+                      style={{
+                        fontSize: "0.82rem",
+                        color: "#94a3b8",
+                        marginTop: "0.9rem",
+                      }}
+                    >
+                      Carte de chaleur ELA (les blocs rouges signalent les
+                      anomalies locales de bruit) :
+                    </div>
+                    <div
+                      className="heatmap-grid"
+                      style={{
+                        gridTemplateColumns: `repeat(${pixelResult.ela.blockGridCols}, 1fr)`,
+                      }}
+                    >
+                      {pixelResult.ela.heatmap.flat().map((val, idx) => {
+                        const r = Math.round(20 + val * 235);
+                        const g = Math.round(210 * (1 - val * 0.8));
+                        const b = Math.round(140 * (1 - val));
+                        return (
+                          <div
+                            key={idx}
+                            className="heatmap-cell"
+                            title={`Intensité résiduelle: ${val}`}
+                            style={{ backgroundColor: `rgb(${r}, ${g}, ${b})` }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,62 @@
+import { NextResponse } from "next/server";
+
+export async function GET() {
+  const spec = {
+    openapi: "3.1.0",
+    info: {
+      title: "Veritas — AI Provenance, Forensics & Certification API",
+      version: "3.0.0",
+      description:
+        "Complete REST API for cryptographic document/project certification (Ed25519, SHA-256, Merkle Trees, QR), mathematical forensics (FFT 2D, ELA, Benford, Entropy/Burstiness, dHash, Binary Metadata), Live Camera Anti-Spoofing, Claim NLI Verification, Trainable Meta-Model MLOps, and Adversarial Benchmarking.",
+    },
+    servers: [
+      { url: "https://veritas-nine-theta.vercel.app", description: "Production (Vercel)" },
+      { url: "http://localhost:3000", description: "Local Development" },
+    ],
+    paths: {
+      "/api/v1/health": {
+        get: { summary: "Engine status, active modules & Ed25519 key fingerprint", tags: ["System"] },
+      },
+      "/api/v1/openapi.json": {
+        get: { summary: "OpenAPI 3.1 machine-readable specification", tags: ["System"] },
+      },
+      "/api/v1/certify/sign": {
+        post: { summary: "Sign text/binary document with Ed25519, Merkle root & QR SVG", tags: ["Certification"] },
+      },
+      "/api/v1/certify/verify": {
+        post: { summary: "Verify Veritas certificate signature and 1-byte content integrity", tags: ["Certification"] },
+      },
+      "/api/v1/certify/project": {
+        post: { summary: "Seal multi-file project with Merkle inclusion proofs per file", tags: ["Certification"] },
+      },
+      "/api/v1/analyze/text": {
+        post: { summary: "Shannon entropy, burstiness, TTR & Benford's law audit", tags: ["Forensics"] },
+      },
+      "/api/v1/analyze/forensics": {
+        post: { summary: "2D FFT spectrum, ELA residual heatmap, dHash & Benford's law", tags: ["Forensics"] },
+      },
+      "/api/v1/analyze/metadata": {
+        post: { summary: "Binary header, PDF incremental edits, AI generator & C2PA metadata audit", tags: ["Forensics"] },
+      },
+      "/api/v1/analyze/live-frame": {
+        post: { summary: "Live camera focus (Laplacian), glare, Sobel framing & Moiré anti-spoofing", tags: ["Vision"] },
+      },
+      "/api/v1/analyze/claim": {
+        post: { summary: "Verify factual claim against reference sources (numeric & negation NLI)", tags: ["AI & ML"] },
+      },
+      "/api/v1/datasets": {
+        get: { summary: "Inspect active labeled training dataset", tags: ["MLOps"] },
+        post: { summary: "Ingest new labeled samples, augment dataset, or reset", tags: ["MLOps"] },
+      },
+      "/api/v1/training/train": {
+        post: { summary: "Train L2-regularized Veritas Meta-Model & return F1/ROC-AUC", tags: ["MLOps"] },
+      },
+      "/api/v1/benchmark/run": {
+        get: { summary: "Run 10-case live adversarial stress-test benchmark", tags: ["Benchmark"] },
+        post: { summary: "Run 10-case live adversarial stress-test benchmark", tags: ["Benchmark"] },
+      },
+    },
+  };
+
+  return NextResponse.json(spec, { status: 200 });
+}

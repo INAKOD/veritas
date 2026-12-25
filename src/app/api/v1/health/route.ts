@@ -5,9 +5,11 @@ export async function GET() {
   const keyPair = getAuthorityKeyPair();
   return NextResponse.json({
     service: "veritas-engine",
-    version: "2.0.0",
+    version: "3.0.0",
     status: "operational",
     day: 10,
+    endpointCount: 13,
+    openApiSpec: "/api/v1/openapi.json",
     modules: {
       cryptography: {
         status: "active",
@@ -22,6 +24,7 @@ export async function GET() {
           "Benford-Law-Chi2-MAD-KL",
           "Shannon-Entropy-Burstiness",
           "dHash-64bit-Hamming",
+          "Binary-Metadata-PDF-PNG-JPEG-C2PA",
           "Veritas-Trust-Score-v1",
         ],
       },
@@ -32,6 +35,7 @@ export async function GET() {
           "Specular-Glare-Detector",
           "Sobel-2D-Document-Framing",
           "FFT-Moire-Anti-Spoofing",
+          "Browser-Tesseract-OCR",
         ],
       },
       aiModels: {
@@ -44,9 +48,13 @@ export async function GET() {
       trainingApi: {
         status: "active",
         endpoints: [
+          "/api/v1/datasets",
           "/api/v1/training/train",
           "/api/v1/analyze/claim",
+          "/api/v1/analyze/metadata",
+          "/api/v1/certify/project",
           "/api/v1/benchmark/run",
+          "/api/v1/openapi.json",
         ],
       },
     },

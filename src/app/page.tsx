@@ -10,6 +10,7 @@ import type {
   BenfordAnalysis,
   ElaResidualAnalysis,
   Fft2DAnalysis,
+  MetadataForensicsResult,
   TextForensicsResult,
   VeritasTrustReport,
 } from "@/core/forensics";
@@ -21,7 +22,14 @@ import type {
   VeritasBenchmarkReport,
 } from "@/core/ml";
 
-type TabId = "certify" | "text" | "pixels" | "camera" | "ml" | "project";
+type TabId =
+  | "certify"
+  | "text"
+  | "pixels"
+  | "camera"
+  | "ml"
+  | "project"
+  | "metadata";
 
 interface ProjectAuditResponse {
   projectName: string;
@@ -156,6 +164,72 @@ export default function VeritasStudioPage() {
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectResult, setProjectResult] =
     useState<ProjectAuditResponse | null>(null);
+
+  // --- Tab 7: Binary Metadata Forensics & OpenAPI 3.1 ---
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaLabel, setMetaLabel] = useState("Aucun fichier binaire analysé");
+  const [metaResult, setMetaResult] = useState<MetadataForensicsResult | null>(
+    null
+  );
+
+  async function runMetadataAudit(
+    fileBase64: string,
+    fileName: string,
+    declaredFormat?: string
+  ) {
+    setMetaLoading(true);
+    setMetaLabel(fileName);
+    try {
+      const res = await fetch("/api/v1/analyze/metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileBase64, fileName, declaredFormat }),
+      });
+      const data = await res.json();
+      if (res.ok) setMetaResult(data);
+    } finally {
+      setMetaLoading(false);
+    }
+  }
+
+  function handleBinaryFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      const b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+      void runMetadataAudit(b64, file.name);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function runMetadataPreset(kind: "pdf_edited" | "png_ai" | "png_c2pa") {
+    if (kind === "pdf_edited") {
+      const raw =
+        "%PDF-1.7\n1 0 obj << /Producer (Adobe Photoshop PDF) /CreationDate (D:20260101) /ModDate (D:20261225) >> endobj\n%%EOF\n% incremental edit\n%%EOF";
+      void runMetadataAudit(btoa(raw), "contrat_modifie.pdf", "PDF");
+    } else if (kind === "png_ai") {
+      const bytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        ...Array.from(
+          "tEXtparameters: Steps: 30, Sampler: Euler a, Negative prompt: blurry, ComfyUI",
+          (c) => c.charCodeAt(0)
+        ),
+      ]);
+      const b64 = btoa(String.fromCharCode(...bytes));
+      void runMetadataAudit(b64, "visuel_genere_ia.png", "PNG");
+    } else {
+      const bytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        ...Array.from("jumb c2pa.actions contentauth authentic", (c) =>
+          c.charCodeAt(0)
+        ),
+      ]);
+      const b64 = btoa(String.fromCharCode(...bytes));
+      void runMetadataAudit(b64, "photo_officielle_c2pa.png", "PNG");
+    }
+  }
 
   function downloadCertificateJson(cert: VeritasCertificate, filename: string) {
     const blob = new Blob([JSON.stringify(cert, null, 2)], {
@@ -506,26 +580,26 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v2.0 — Plateforme Complète : Crypto
-            + Forensique + Caméra + OCR + IA Training + Projet Merkle (125 Tests)
+            <span className="dot" /> Veritas v3.0 — Enterprise Suite : Crypto +
+            Forensique + Caméra + OCR + ML + Merkle + Métadonnées & OpenAPI (150
+            Tests)
           </div>
-          <h1 className="title">VERITAS Studio v2.0</h1>
+          <h1 className="title">VERITAS Studio v3.0</h1>
           <p className="subtitle">
             Plateforme complète de <strong>certification cryptographique</strong>{" "}
             (Ed25519, Merkle, QR Code),{" "}
-            <strong>forensique mathématique</strong> (FFT 2D, ELA, Benford),{" "}
-            <strong>caméra live anti-spoofing</strong>,{" "}
-            <strong>OCR navigateur</strong>,{" "}
-            <strong>Méta-Modèle IA entraînable</strong> et{" "}
-            <strong>audit de projet multi-fichiers</strong>.
+            <strong>forensique mathématique & métadonnées binaires</strong> (FFT
+            2D, ELA, Benford, PDF/PNG/C2PA),{" "}
+            <strong>caméra live anti-spoofing + OCR</strong> et{" "}
+            <strong>API MLOps OpenAPI 3.1 (13 endpoints)</strong>.
           </p>
         </div>
         <div className="pill-row">
           <span className="pill">Ed25519 + Merkle</span>
           <span className="pill">FFT 2D & ELA</span>
-          <span className="pill">OCR Tesseract</span>
-          <span className="pill">ML Training API</span>
-          <span className="pill">125 Tests ✓</span>
+          <span className="pill">PDF / C2PA Audit</span>
+          <span className="pill">13 APIs OpenAPI</span>
+          <span className="pill">150 Tests ✓</span>
         </div>
       </header>
 
@@ -565,6 +639,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("project")}
         >
           6. Audit Projet Multi-Fichiers (Merkle)
+        </button>
+        <button
+          className={`tab ${activeTab === "metadata" ? "active" : ""}`}
+          onClick={() => setActiveTab("metadata")}
+        >
+          7. Métadonnées (PDF/PNG/C2PA) & API
         </button>
       </nav>
 
@@ -1453,6 +1533,132 @@ export default function VeritasStudioPage() {
                   >
                     Télécharger le Certificat Projet (.veritas.json)
                   </button>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+      {activeTab === "metadata" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Audit Forensique des Métadonnées Binaires</h2>
+            <p className="panel-desc">
+              Inspecte les octets bruts (magic bytes, structure PDF{" "}
+              <code>%%EOF</code>, chunks PNG, traces Photoshop/Canva, signatures
+              ComfyUI/Stable Diffusion/Midjourney et marqueurs{" "}
+              <strong>C2PA</strong>).
+            </p>
+            <div className="field">
+              <label htmlFor="bin-upload">
+                Analyser un fichier local (PDF, PNG, JPEG, WebP)
+              </label>
+              <input
+                id="bin-upload"
+                type="file"
+                accept=".pdf,image/png,image/jpeg,image/webp"
+                className="input"
+                onChange={handleBinaryFileUpload}
+              />
+            </div>
+            <div className="actions">
+              <button
+                className="btn btn-danger"
+                disabled={metaLoading}
+                onClick={() => runMetadataPreset("pdf_edited")}
+              >
+                Preset : PDF Modifié (2× %%EOF)
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={metaLoading}
+                onClick={() => runMetadataPreset("png_ai")}
+              >
+                Preset : PNG ComfyUI / SD
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={metaLoading}
+                onClick={() => runMetadataPreset("png_c2pa")}
+              >
+                Preset : Image C2PA Authentique
+              </button>
+            </div>
+            <div className="code-box" style={{ marginTop: "1.25rem" }}>
+              <strong>Documentation OpenAPI 3.1 (13 endpoints actifs) :</strong>
+              <div style={{ marginTop: "0.4rem" }}>
+                <a
+                  href="/api/v1/openapi.json"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "#38bdf8" }}
+                >
+                  Ouvrir /api/v1/openapi.json &rarr;
+                </a>
+                {" · "}
+                <a
+                  href="/api/v1/health"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "#34d399" }}
+                >
+                  Statut /api/v1/health &rarr;
+                </a>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2>Rapport d’Inspection Binaire</h2>
+            <p className="panel-desc">{metaLabel}</p>
+            {!metaResult ? (
+              <div className="code-box">
+                Importez un fichier PDF/PNG/JPG ou cliquez sur un preset à
+                gauche pour inspecter ses métadonnées cachées.
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`verdict ${
+                    metaResult.verdict === "CLEAN_METADATA" ? "ok" : "fail"
+                  }`}
+                >
+                  <strong>
+                    Verdict : {metaResult.verdict} — Score Anomalie :{" "}
+                    {metaResult.metadataAnomalyScore}/100
+                  </strong>
+                </div>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">Format Détecté</div>
+                    <div className="metric-val">{metaResult.detectedFormat}</div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Magic Bytes</div>
+                    <div className="metric-val">
+                      {metaResult.magicBytesValid ? "VALIDE" : "USURPÉ"}
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">C2PA / JUMBF</div>
+                    <div className="metric-val">
+                      {metaResult.c2paMarkerPresent ? "PRÉSENT" : "ABSENT"}
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Signatures IA</div>
+                    <div className="metric-val">
+                      {metaResult.aiGeneratorSignatures.length}
+                    </div>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "1rem" }}>
+                  <strong>Constats Forensiques :</strong>
+                  <ul className="check-list">
+                    {metaResult.findings.map((f, i) => (
+                      <li key={i}>• {f}</li>
+                    ))}
+                  </ul>
                 </div>
               </>
             )}

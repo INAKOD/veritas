@@ -139,11 +139,11 @@ describe("Veritas Day 4-5 — Claim & Fact Coherence Verifier (NLI)", () => {
 });
 
 describe("Veritas Day 4-5 — ML Training & Claim API Endpoints", () => {
-  it("85. GET /api/v1/health reports v1+ with all 5 modules active", async () => {
+  it("85. GET /api/v1/health reports semver version with all 5 modules active", async () => {
     const res = await healthGet();
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.version).toMatch(/^[12]\.\d+\.\d+$/);
+    expect(json.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(json.modules.aiModels.status).toBe("active");
     expect(json.modules.trainingApi.status).toBe("active");
   });

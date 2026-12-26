@@ -29,6 +29,7 @@ import type {
   RealityConsistencyReport,
   UnknownPatternReport,
 } from "@/core/evidence";
+import type { TemporalIntegrityReport } from "@/core/capture";
 import { TRANSLATIONS, type Lang } from "@/core/i18n/translations";
 
 type TabId =
@@ -42,7 +43,8 @@ type TabId =
   | "master"
   | "attribution"
   | "continuity"
-  | "evidence";
+  | "evidence"
+  | "capture";
 
 interface EvidenceApiResponse {
   realityReport?: RealityConsistencyReport;
@@ -253,6 +255,62 @@ export default function VeritasStudioPage() {
   // --- Tab 11: Evidence Intelligence (Reality Gap, Unknown OOD & Dispute) ---
   const [evLoading, setEvLoading] = useState(false);
   const [evResult, setEvResult] = useState<EvidenceApiResponse | null>(null);
+
+  // --- Tab 12: Trusted Capture & Temporal Integrity Map ---
+  const [capLoading, setCapLoading] = useState(false);
+  const [capReport, setCapReport] = useState<TemporalIntegrityReport | null>(
+    null
+  );
+
+  async function runCaptureScenario(kind: "intact" | "tampered") {
+    setCapLoading(true);
+    try {
+      const baseSegments = [
+        { index: 1, durationMs: 5000, timestampIso: "2026-12-26T01:40:00Z", content: "FRAME_STREAM_SEG_01_AUTH" },
+        { index: 2, durationMs: 5000, timestampIso: "2026-12-26T01:40:05Z", content: "FRAME_STREAM_SEG_02_AUTH" },
+        { index: 3, durationMs: 5000, timestampIso: "2026-12-26T01:40:10Z", content: "FRAME_STREAM_SEG_03_AUTH" },
+        { index: 4, durationMs: 5000, timestampIso: "2026-12-26T01:40:15Z", content: "FRAME_STREAM_SEG_04_AUTH" },
+      ];
+      const sealRes = await fetch("/api/v1/capture/trusted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "seal",
+          deviceModel: "Veritas Field Cam",
+          deviceOs: "Android 15",
+          attestationLevel:
+            kind === "intact" ? "HARDWARE_BACKED_KEY" : "SOFTWARE_ATTESTATION",
+          segments: baseSegments,
+        }),
+      });
+      const sealed = await sealRes.json();
+      if (!sealRes.ok) return;
+
+      const liveSegments =
+        kind === "intact"
+          ? baseSegments.map((s) => ({ index: s.index, content: s.content }))
+          : [
+              { index: 1, content: "FRAME_STREAM_SEG_01_AUTH" },
+              { index: 2, content: "FRAME_STREAM_SEG_02_AUTH" },
+              { index: 3, content: "FRAME_STREAM_SEG_03_DEEPFAKE_REPLACED" },
+              // Segment 4 intentionally omitted (cut/missing)
+            ];
+
+      const verifyRes = await fetch("/api/v1/capture/trusted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "verify",
+          manifest: sealed.manifest,
+          liveSegments,
+        }),
+      });
+      const verified = await verifyRes.json();
+      if (verifyRes.ok) setCapReport(verified.report);
+    } finally {
+      setCapLoading(false);
+    }
+  }
 
   async function runEvidenceScenario(kind: "consistent" | "conflict") {
     setEvLoading(true);
@@ -907,9 +965,9 @@ export default function VeritasStudioPage() {
             ))}
           </div>
           <div className="pill-row" style={{ marginTop: 0 }}>
-            <span className="pill">11 Tabs</span>
-            <span className="pill">19 APIs OpenAPI</span>
-            <span className="pill">275 Tests ✓</span>
+            <span className="pill">12 Tabs</span>
+            <span className="pill">20 APIs OpenAPI</span>
+            <span className="pill">300 Tests ✓</span>
           </div>
         </div>
       </header>
@@ -980,6 +1038,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("evidence")}
         >
           {t.tabs.evidence}
+        </button>
+        <button
+          className={`tab ${activeTab === "capture" ? "active" : ""}`}
+          onClick={() => setActiveTab("capture")}
+        >
+          {t.tabs.capture}
         </button>
       </nav>
 
@@ -2455,6 +2519,89 @@ export default function VeritasStudioPage() {
                 </div>
               </div>
             </div>
+          )}
+        </section>
+      )}
+      {activeTab === "capture" && (
+        <section className="panel">
+          <h2>{t.headings.captureTitle}</h2>
+          <p className="panel-desc">{t.headings.captureDesc}</p>
+          <div className="actions">
+            <button
+              className="btn btn-primary"
+              disabled={capLoading}
+              onClick={() => runCaptureScenario("intact")}
+            >
+              {t.actions.runCaptureIntact}
+            </button>
+            <button
+              className="btn btn-danger"
+              disabled={capLoading}
+              onClick={() => runCaptureScenario("tampered")}
+            >
+              {t.actions.runCaptureTampered}
+            </button>
+          </div>
+
+          {capReport && (
+            <>
+              <div
+                className={`verdict ${
+                  capReport.overallVerdict === "INTACT" ? "ok" : "fail"
+                }`}
+              >
+                <strong>
+                  Verdict : {capReport.overallVerdict} — Intégrité Temporelle :{" "}
+                  {capReport.integrityPercent}% ({capReport.validSegments}/
+                  {capReport.totalExpectedSegments} segments valides)
+                </strong>
+                <div style={{ fontSize: "0.82rem", marginTop: "0.3rem" }}>
+                  {capReport.attestationNote}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${Math.max(1, capReport.timeline.length)}, 1fr)`,
+                  gap: "0.5rem",
+                  marginTop: "1rem",
+                }}
+              >
+                {capReport.timeline.map((seg) => {
+                  const bg =
+                    seg.status === "VALID"
+                      ? "rgba(52, 211, 153, 0.2)"
+                      : seg.status === "MISSING"
+                        ? "rgba(251, 191, 36, 0.2)"
+                        : "rgba(248, 113, 113, 0.22)";
+                  const border =
+                    seg.status === "VALID"
+                      ? "#34d399"
+                      : seg.status === "MISSING"
+                        ? "#fbbf24"
+                        : "#f87171";
+                  return (
+                    <div
+                      key={seg.index}
+                      style={{
+                        background: bg,
+                        border: `1px solid ${border}`,
+                        borderRadius: "10px",
+                        padding: "0.75rem",
+                        fontSize: "0.82rem",
+                      }}
+                    >
+                      <strong>Segment {seg.index}</strong>
+                      <div>{seg.status}</div>
+                      <div style={{ fontSize: "0.74rem", color: "#cbd5e1" }}>
+                        {seg.detail}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </section>
       )}

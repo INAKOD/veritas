@@ -16,6 +16,7 @@ export interface UiDictionary {
     attribution: string;
     continuity: string;
     evidence: string;
+    capture: string;
   };
   actions: {
     sign: string;
@@ -35,6 +36,8 @@ export interface UiDictionary {
     runContinuity: string;
     runEvidenceOk: string;
     runEvidenceConflict: string;
+    runCaptureIntact: string;
+    runCaptureTampered: string;
   };
   headings: {
     certifyLeft: string;
@@ -58,13 +61,15 @@ export interface UiDictionary {
     continuityTitle: string;
     evidenceTitle: string;
     evidenceDesc: string;
+    captureTitle: string;
+    captureDesc: string;
   };
 }
 
 export const TRANSLATIONS: Record<Lang, UiDictionary> = {
   fr: {
     badge:
-      "Veritas v8.0 — Evidence Intelligence Trilingue (FR/EN/TR) · 19 APIs · 275 Tests",
+      "Veritas v9.0 — Evidence Intelligence Trilingue (FR/EN/TR) · 20 APIs · 300 Tests",
     title: "VERITAS Evidence Intelligence",
     subtitle:
       "Ne pas seulement détecter le faux, mais comprendre ce qui s'est passé : filiation numérique (Continuity Engine), attribution IA 5 modalités, Reality Gap, Unknown OOD, Dispute Protocol et certification Ed25519.",
@@ -80,6 +85,7 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
       attribution: "9. Attribution & 9Q",
       continuity: "10. Continuity (20T)",
       evidence: "11. Reality Gap & Dispute",
+      capture: "12. Trusted Capture",
     },
     actions: {
       sign: "Sceller & Générer Certificat",
@@ -99,6 +105,8 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
       runContinuity: "Lancer l'Expérience 20 Transformations + 5 Distracteurs",
       runEvidenceOk: "Tester : Preuves Cohérentes",
       runEvidenceConflict: "Tester : Contradictions Reality Gap + OOD Inconnu",
+      runCaptureIntact: "Simuler : Vidéo Intacte (4/4 Segments)",
+      runCaptureTampered: "Simuler : Segment 3 Modifié + Segment 4 Supprimé",
     },
     headings: {
       certifyLeft: "Certifier un Document / Contenu",
@@ -125,11 +133,15 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
         "Veritas Evidence Intelligence — Reality Gap, Unknown OOD & Dispute Protocol",
       evidenceDesc:
         "Confronte plusieurs preuves (cohérence spatiale, temporelle, météo, éclairage/ombres), détecte les signatures IA inconnues (Out-of-Distribution) et exécute une contre-expertise indépendante à 3 moteurs.",
+      captureTitle:
+        "Veritas Trusted Capture — Carte d'Intégrité Temporelle par Segment",
+      captureDesc:
+        "Chaîne cryptographique SHA-256 + Ed25519 dès la capture vidéo : vérifie indépendamment chaque segment (Valide, Modifié, Manquant, Inséré) en distinguant attestation matérielle vs logicielle.",
     },
   },
   en: {
     badge:
-      "Veritas v8.0 — Trilingual Evidence Intelligence (FR/EN/TR) · 19 APIs · 275 Tests",
+      "Veritas v9.0 — Trilingual Evidence Intelligence (FR/EN/TR) · 20 APIs · 300 Tests",
     title: "VERITAS Evidence Intelligence",
     subtitle:
       "Not just detecting what's fake. Understanding what happened: Digital Content Lineage (Continuity Engine), 5-modality AI attribution, Reality Gap, Unknown OOD detection, Independent Dispute Protocol & Ed25519 certification.",
@@ -145,6 +157,7 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
       attribution: "9. Attribution & 9Q",
       continuity: "10. Continuity (20T)",
       evidence: "11. Reality Gap & Dispute",
+      capture: "12. Trusted Capture",
     },
     actions: {
       sign: "Seal & Generate Certificate",
@@ -164,6 +177,8 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
       runContinuity: "Run 20-Transformation + 5-Distractor Experiment",
       runEvidenceOk: "Test: Consistent Evidence",
       runEvidenceConflict: "Test: Reality Gap Contradictions + Unknown OOD",
+      runCaptureIntact: "Simulate: Intact Video (4/4 Segments)",
+      runCaptureTampered: "Simulate: Segment 3 Modified + Segment 4 Missing",
     },
     headings: {
       certifyLeft: "Certify a Document / Content",
@@ -190,11 +205,15 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
         "Veritas Evidence Intelligence — Reality Gap, Unknown OOD & Dispute Protocol",
       evidenceDesc:
         "Cross-checks multiple evidence items (spatial, temporal, weather, lighting/shadow consistency), discovers unseen Out-of-Distribution AI patterns, and runs a 3-engine independent re-verification.",
+      captureTitle:
+        "Veritas Trusted Capture — Per-Segment Temporal Integrity Map",
+      captureDesc:
+        "SHA-256 + Ed25519 segment hash-chain created at capture time: verifies every video segment independently (Valid, Modified, Missing, Inserted) while distinguishing hardware vs software attestation.",
     },
   },
   tr: {
     badge:
-      "Veritas v8.0 — Üç Dilli Evidence Intelligence (FR/EN/TR) · 19 API · 275 Test",
+      "Veritas v9.0 — Üç Dilli Evidence Intelligence (FR/EN/TR) · 20 API · 300 Test",
     title: "VERITAS Evidence Intelligence",
     subtitle:
       "Yalnızca sahteyi tespit etmek değil, ne olduğunu anlamak: Dijital İçerik Soy Ağacı (Continuity Engine), 5 modlu yapay zeka atfı, Reality Gap, Bilinmeyen OOD tespiti, Bağımsız İtiraz Protokolü ve Ed25519 sertifikasyonu.",
@@ -210,6 +229,7 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
       attribution: "9. YZ Atfı ve 9 Soru",
       continuity: "10. Continuity (20D)",
       evidence: "11. Reality Gap ve İtiraz",
+      capture: "12. Güvenli Yakalama",
     },
     actions: {
       sign: "Mühürle ve Sertifika Üret",
@@ -229,6 +249,8 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
       runContinuity: "20 Dönüşüm + 5 Dikkat Dağıtıcı Deneyini Başlat",
       runEvidenceOk: "Test: Tutarlı Kanıtlar",
       runEvidenceConflict: "Test: Reality Gap Çelişkileri + Bilinmeyen OOD",
+      runCaptureIntact: "Simüle Et: Bozulmamış Video (4/4 Segment)",
+      runCaptureTampered: "Simüle Et: 3. Segment Değiştirildi + 4. Eksik",
     },
     headings: {
       certifyLeft: "Belge / İçerik Sertifikala",
@@ -255,6 +277,10 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
         "Veritas Evidence Intelligence — Reality Gap, Bilinmeyen OOD ve İtiraz Protokolü",
       evidenceDesc:
         "Birden fazla kanıtı (mekansal, zamansal, hava durumu, ışık/gölge tutarlılığı) karşılaştırır, bilinmeyen yapay zeka kalıplarını (OOD) keşfeder ve 3 bağımsız motorla karşı-uzmanlık yürütür.",
+      captureTitle:
+        "Veritas Trusted Capture — Segment Bazlı Zamansal Bütünlük Haritası",
+      captureDesc:
+        "Kayıt anında oluşturulan SHA-256 + Ed25519 segment zinciri: her video segmentini bağımsız olarak doğrular (Geçerli, Değiştirilmiş, Eksik, Eklenmiş) ve donanım/yazılım onayını ayırır.",
     },
   },
 };

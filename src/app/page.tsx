@@ -23,6 +23,7 @@ import type {
   VeritasBenchmarkReport,
 } from "@/core/ml";
 import type { NineQuestionInvestigationReport } from "@/core/attribution";
+import type { Continuity20BenchmarkReport } from "@/core/continuity";
 
 type TabId =
   | "certify"
@@ -33,7 +34,8 @@ type TabId =
   | "project"
   | "metadata"
   | "master"
-  | "attribution";
+  | "attribution"
+  | "continuity";
 
 interface MasterAuditResponse {
   auditSummary: {
@@ -209,6 +211,22 @@ export default function VeritasStudioPage() {
   const [attrLabel, setAttrLabel] = useState("Choisissez une modalité à investiguer");
   const [attrResult, setAttrResult] =
     useState<NineQuestionInvestigationReport | null>(null);
+
+  // --- Tab 10: Veritas Continuity Engine (20-Transformation Lineage Lab) ---
+  const [contLoading, setContLoading] = useState(false);
+  const [contReport, setContReport] =
+    useState<Continuity20BenchmarkReport | null>(null);
+
+  async function handleRunContinuity20() {
+    setContLoading(true);
+    try {
+      const res = await fetch("/api/v1/continuity/benchmark", { method: "GET" });
+      const data = await res.json();
+      if (res.ok) setContReport(data.report);
+    } finally {
+      setContLoading(false);
+    }
+  }
 
   async function runAttributionPreset(
     preset: "text_gpt" | "image_faceswap" | "video_sora" | "audio_clone" | "code_ai"
@@ -753,22 +771,22 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v6.0 — Attribution IA Multimodale,
-            Deepfake & 9 Questions Forensiques (17 APIs · 225 Tests)
+            <span className="dot" /> Veritas v7.0 — Evidence Intelligence :
+            Continuity Engine (Filiation 20 Transforms) + 18 APIs + 250 Tests
           </div>
-          <h1 className="title">VERITAS Studio v6.0</h1>
+          <h1 className="title">VERITAS Evidence Intelligence</h1>
           <p className="subtitle">
-            Certification cryptographique, forensique mathématique,{" "}
-            <strong>attribution probabiliste séparée</strong> (Texte, Image,
-            Vidéo, Audio, Code + garde-fou <code>INDETERMINATE</code>) et{" "}
-            <strong>Enquêteur 9 Questions</strong>.
+            <em>Not just detecting what’s fake. Understanding what happened.</em>{" "}
+            — Reconstruction de filiation numérique (<strong>Continuity Engine</strong>),
+            attribution probabiliste 5 modalités, forensique mathématique et
+            certification Ed25519/Merkle.
           </p>
         </div>
         <div className="pill-row">
-          <span className="pill">5 Modalités IA</span>
-          <span className="pill">P(Famille | IA)</span>
-          <span className="pill">17 APIs OpenAPI</span>
-          <span className="pill">225 Tests ✓</span>
+          <span className="pill">Continuity Engine</span>
+          <span className="pill">10 Onglets</span>
+          <span className="pill">18 APIs OpenAPI</span>
+          <span className="pill">250 Tests ✓</span>
         </div>
       </header>
 
@@ -826,6 +844,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("attribution")}
         >
           9. Attribution IA, Deepfake & 9 Questions
+        </button>
+        <button
+          className={`tab ${activeTab === "continuity" ? "active" : ""}`}
+          onClick={() => setActiveTab("continuity")}
+        >
+          10. Continuity Engine (Filiation & 20 Transforms)
         </button>
       </nav>
 
@@ -2142,6 +2166,87 @@ export default function VeritasStudioPage() {
             )}
           </section>
         </div>
+      )}
+      {activeTab === "continuity" && (
+        <section className="panel">
+          <h2>Veritas Continuity Engine — Reconstruction de Filiation (20 Transformations + 5 Distracteurs)</h2>
+          <p className="panel-desc">
+            Expérience Phase 1 : à partir d’une image source originale, Veritas
+            génère <strong>20 versions transformées</strong> (luminosité,
+            contraste, gamma, JPEG, flou, bruit, recadrage 10 %/18 %, retouche
+            Photoshop, Moiré écran, chaînes combinées) +{" "}
+            <strong>5 images sans rapport</strong>, puis mesure le taux de
+            filiations retrouvées, le taux de faux rapprochements et le{" "}
+            <strong>Veritas Robustness Index</strong>.
+          </p>
+          <div className="actions">
+            <button
+              className="btn btn-primary"
+              onClick={handleRunContinuity20}
+              disabled={contLoading}
+            >
+              {contLoading
+                ? "Reconstruction du graphe de filiation..."
+                : "Lancer l'Expérience 20 Transformations + 5 Distracteurs"}
+            </button>
+          </div>
+
+          {contReport && (
+            <>
+              <div className="metric-grid">
+                <div className="metric-card">
+                  <div className="metric-label">Filiations Retrouvées</div>
+                  <div className="metric-val">
+                    {contReport.recoveredLineages} / {contReport.transformedTotal} (
+                    {contReport.recoveryRatePercent}%)
+                  </div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-label">Faux Rapprochements</div>
+                  <div className="metric-val">
+                    {contReport.falseMatches} / {contReport.distractorTotal} (
+                    {contReport.falseMatchRatePercent}%)
+                  </div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-label">Veritas Robustness Index</div>
+                  <div className="metric-val">
+                    {contReport.veritasRobustnessIndex} / 100
+                  </div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-label">SHA-256 Source</div>
+                  <div className="metric-val" style={{ fontSize: "0.85rem" }}>
+                    {contReport.sourceSha256.slice(0, 14)}…
+                  </div>
+                </div>
+              </div>
+
+              <div className="code-box" style={{ marginTop: "1rem" }}>
+                <strong>
+                  Veritas Lineage Graph (VERIFIED_LINK = preuve SHA-256 ·
+                  INFERRED_LINEAGE = filiation estimée · UNRELATED = rejeté) :
+                </strong>
+                <ul className="check-list">
+                  {contReport.entries.map((e) => (
+                    <li key={e.id}>
+                      {e.correct ? "✅" : "⚠️"} <code>{e.id}</code> [{e.linkType}]{" "}
+                      <strong>{e.label}</strong> — Continuité :{" "}
+                      <strong>{e.continuityScore}%</strong>
+                      {e.estimatedTransformations.length > 0 && (
+                        <span>
+                          {" "}
+                          · Transformations inférées :{" "}
+                          <code>{e.estimatedTransformations.join(", ")}</code>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+        </section>
       )}
     </div>
   );

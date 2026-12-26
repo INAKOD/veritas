@@ -24,7 +24,10 @@ import type {
   VeritasBenchmarkReport,
 } from "@/core/ml";
 import type { NineQuestionInvestigationReport } from "@/core/attribution";
-import type { Continuity20BenchmarkReport } from "@/core/continuity";
+import type {
+  Continuity20BenchmarkReport,
+  LineageComparisonResult,
+} from "@/core/continuity";
 import type {
   DisputeProtocolReport,
   RealityConsistencyReport,
@@ -529,10 +532,100 @@ export default function VeritasStudioPage() {
     }
   }
 
-  async function handleRunContinuity20() {
+  const [contSourcePreview, setContSourcePreview] = useState<string>("");
+  const [contSourceName, setContSourceName] = useState<string>("");
+  const [contSourceMatrix, setContSourceMatrix] = useState<number[][] | null>(null);
+  const [contCandPreview, setContCandPreview] = useState<string>("");
+  const [contCandName, setContCandName] = useState<string>("");
+  const [contCandMatrix, setContCandMatrix] = useState<number[][] | null>(null);
+  const [contCompareLoading, setContCompareLoading] = useState(false);
+  const [contCompareResult, setContCompareResult] =
+    useState<LineageComparisonResult | null>(null);
+
+  function loadContinuityImage(
+    e: React.ChangeEvent<HTMLInputElement>,
+    slot: "source" | "candidate"
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        const size = 32;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        const matrix: number[][] = [];
+        for (let y = 0; y < size; y++) {
+          const row: number[] = [];
+          for (let x = 0; x < size; x++) {
+            const idx = (y * size + x) * 4;
+            row.push(
+              Math.round(
+                0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
+              )
+            );
+          }
+          matrix.push(row);
+        }
+        if (slot === "source") {
+          setContSourcePreview(dataUrl);
+          setContSourceName(file.name);
+          setContSourceMatrix(matrix);
+        } else {
+          setContCandPreview(dataUrl);
+          setContCandName(file.name);
+          setContCandMatrix(matrix);
+        }
+        setContCompareResult(null);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleCompareTwoImages() {
+    if (!contSourceMatrix || !contCandMatrix) return;
+    setContCompareLoading(true);
+    try {
+      const res = await fetch("/api/v1/continuity/benchmark", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "compare",
+          sourceMatrix: contSourceMatrix,
+          candidateMatrix: contCandMatrix,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.comparison) {
+        setContCompareResult(data.comparison);
+      }
+    } finally {
+      setContCompareLoading(false);
+    }
+  }
+
+  async function handleRunContinuity20(useUploadedSource = false) {
     setContLoading(true);
     try {
-      const res = await fetch("/api/v1/continuity/benchmark", { method: "GET" });
+      const res =
+        useUploadedSource && contSourceMatrix
+          ? await fetch("/api/v1/continuity/benchmark", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                mode: "benchmark20",
+                sourceMatrix: contSourceMatrix,
+              }),
+            })
+          : await fetch("/api/v1/continuity/benchmark", { method: "GET" });
       const data = await res.json();
       if (res.ok) setContReport(data.report);
     } finally {
@@ -2634,28 +2727,176 @@ export default function VeritasStudioPage() {
         </div>
       )}
       {activeTab === "continuity" && (
-        <section className="panel">
-          <h2>Veritas Continuity Engine — Reconstruction de Filiation (20 Transformations + 5 Distracteurs)</h2>
-          <p className="panel-desc">
-            Expérience Phase 1 : à partir d’une image source originale, Veritas
-            génère <strong>20 versions transformées</strong> (luminosité,
-            contraste, gamma, JPEG, flou, bruit, recadrage 10 %/18 %, retouche
-            Photoshop, Moiré écran, chaînes combinées) +{" "}
-            <strong>5 images sans rapport</strong>, puis mesure le taux de
-            filiations retrouvées, le taux de faux rapprochements et le{" "}
-            <strong>Veritas Robustness Index</strong>.
-          </p>
-          <div className="actions">
-            <button
-              className="btn btn-primary"
-              onClick={handleRunContinuity20}
-              disabled={contLoading}
-            >
-              {contLoading
-                ? "Reconstruction du graphe de filiation..."
-                : "Lancer l'Expérience 20 Transformations + 5 Distracteurs"}
-            </button>
-          </div>
+        <div style={{ display: "grid", gap: "1.5rem" }}>
+          {/* Card 1: Upload & Compare 2 Real Images (A vs B) */}
+          <section className="panel">
+            <h2>1. Comparer 2 Vraies Images (Source A ↔ Suspecte B)</h2>
+            <p className="panel-desc">
+              Importe une <strong>Image A (originale)</strong> et une{" "}
+              <strong>Image B (recadrée, compressée, retouchée, capture d&apos;écran ou sans rapport)</strong>.
+              Veritas calcule l&apos;ADN visuel, distingue un{" "}
+              <strong>lien vérifié (SHA-256)</strong> d&apos;une{" "}
+              <strong>filiation estimée</strong> et liste les transformations détectées.
+            </p>
+
+            <div className="grid-2">
+              <div className="bento-card">
+                <div className="pillar-num">IMAGE A · SOURCE ORIGINALE</div>
+                <div className="field" style={{ marginTop: "0.75rem", marginBottom: "0.5rem" }}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="input"
+                    onChange={(e) => loadContinuityImage(e, "source")}
+                  />
+                </div>
+                {contSourcePreview ? (
+                  <div style={{ marginTop: "0.6rem" }}>
+                    <img
+                      src={contSourcePreview}
+                      alt="Image A Source"
+                      style={{
+                        width: "100%",
+                        maxHeight: "170px",
+                        objectFit: "contain",
+                        borderRadius: "10px",
+                        border: "1px solid var(--border-strong)",
+                        background: "#020504",
+                      }}
+                    />
+                    <div style={{ fontSize: "0.78rem", color: "var(--accent-2)", marginTop: "0.35rem" }}>
+                      ✓ {contSourceName} (matrice 32×32 extraite)
+                    </div>
+                  </div>
+                ) : (
+                  <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: "0.4rem" }}>
+                    Choisis une photo JPG/PNG/WebP originale depuis ton appareil.
+                  </p>
+                )}
+              </div>
+
+              <div className="bento-card">
+                <div className="pillar-num">IMAGE B · VERSION MODIFIÉE OU SUSPECTE</div>
+                <div className="field" style={{ marginTop: "0.75rem", marginBottom: "0.5rem" }}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="input"
+                    onChange={(e) => loadContinuityImage(e, "candidate")}
+                  />
+                </div>
+                {contCandPreview ? (
+                  <div style={{ marginTop: "0.6rem" }}>
+                    <img
+                      src={contCandPreview}
+                      alt="Image B Candidate"
+                      style={{
+                        width: "100%",
+                        maxHeight: "170px",
+                        objectFit: "contain",
+                        borderRadius: "10px",
+                        border: "1px solid var(--border-strong)",
+                        background: "#020504",
+                      }}
+                    />
+                    <div style={{ fontSize: "0.78rem", color: "var(--accent-2)", marginTop: "0.35rem" }}>
+                      ✓ {contCandName} (matrice 32×32 extraite)
+                    </div>
+                  </div>
+                ) : (
+                  <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: "0.4rem" }}>
+                    Choisis une version recadrée, compressée, filtrée, ou une autre image.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                disabled={!contSourceMatrix || !contCandMatrix || contCompareLoading}
+                onClick={handleCompareTwoImages}
+              >
+                {contCompareLoading
+                  ? "Analyse de la filiation A ↔ B..."
+                  : "Comparer la filiation entre Image A et Image B"}
+              </button>
+            </div>
+
+            {contCompareResult && (
+              <div style={{ marginTop: "1rem" }}>
+                <div
+                  className={`verdict ${
+                    contCompareResult.linkType === "UNRELATED" ? "fail" : "ok"
+                  }`}
+                >
+                  <strong>
+                    Verdict : {contCompareResult.linkType} — Score de Continuité :{" "}
+                    {contCompareResult.continuityScore}%
+                  </strong>
+                  <div style={{ fontSize: "0.84rem", marginTop: "0.3rem" }}>
+                    {contCompareResult.proofNote}
+                  </div>
+                </div>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">Similarité dHash</div>
+                    <div className="metric-val">{contCompareResult.dHashSimilarity}%</div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Similarité aHash</div>
+                    <div className="metric-val">{contCompareResult.aHashSimilarity}%</div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Recadrage Central</div>
+                    <div className="metric-val">{contCompareResult.centralCropSimilarity}%</div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">Histogramme</div>
+                    <div className="metric-val">{contCompareResult.histogramSimilarity}%</div>
+                  </div>
+                </div>
+                {contCompareResult.estimatedTransformations.length > 0 && (
+                  <div className="code-box" style={{ marginTop: "0.85rem" }}>
+                    <strong>Transformations inférées :</strong>{" "}
+                    <code>{contCompareResult.estimatedTransformations.join(", ")}</code>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Card 2: Automatic 20-Transform + 5-Distractor Stress Benchmark */}
+          <section className="panel">
+            <h2>2. Benchmark Automatique : 20 Transformations + 5 Distracteurs</h2>
+            <p className="panel-desc">
+              À partir de <strong>ton Image A importée</strong> (ou de notre image de
+              référence), Veritas génère automatiquement <strong>20 versions transformées</strong>{" "}
+              (luminosité, contraste, gamma, JPEG, flou, bruit, recadrage 10 %/18 %,
+              retouche Photoshop, Moiré écran, chaînes combinées) +{" "}
+              <strong>5 images sans rapport</strong>, puis mesure le{" "}
+              <strong>Veritas Robustness Index</strong>.
+            </p>
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                onClick={() => handleRunContinuity20(true)}
+                disabled={contLoading || !contSourceMatrix}
+              >
+                {contLoading
+                  ? "Reconstruction en cours..."
+                  : contSourceMatrix
+                    ? `Tester 20 Transformations sur "${contSourceName}"`
+                    : "Importe d'abord une Image A ci-dessus pour la stresser"}
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={() => handleRunContinuity20(false)}
+                disabled={contLoading}
+              >
+                Lancer sur l&apos;image de référence (Démo 1 clic)
+              </button>
+            </div>
 
           {contReport && (
             <>
@@ -2713,6 +2954,7 @@ export default function VeritasStudioPage() {
             </>
           )}
         </section>
+        </div>
       )}
       {activeTab === "evidence" && (
         <section className="panel">

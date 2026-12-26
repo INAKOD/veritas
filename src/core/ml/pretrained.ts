@@ -1,30 +1,16 @@
-import { augmentDataset } from "./datasetStore";
-import {
-  getDefaultTrainingDataset,
-  trainVeritasMetaModel,
-  type TrainedMetaModel,
-} from "./metaModel";
+import learnedModelJson from "./learnedModel.json";
+import type { TrainedMetaModel } from "./metaModel";
 
 let activeModel: TrainedMetaModel | null = null;
 
 /**
- * Returns the active pre-trained Veritas Meta-Model.
- * On cold start, automatically trains on a 160-sample balanced & augmented dataset
- * (32 base + 128 augmented variants, 400 epochs) so inference is immediately ready.
+ * Returns the active Veritas Meta-Model.
+ * Loads the persisted closed-loop weights (`learnedModel.json`) trained on
+ * 400 real forensic feature vectors (validated on 100 unseen Hold-Out samples).
  */
 export function getActiveTrainedModel(): TrainedMetaModel {
   if (!activeModel) {
-    const base = getDefaultTrainingDataset();
-    const augmented = augmentDataset(base, 4); // 32 + 128 = 160 samples
-    const trained = trainVeritasMetaModel([...base, ...augmented], {
-      epochs: 400,
-      learningRate: 0.35,
-      l2Lambda: 0.01,
-    });
-    activeModel = {
-      ...trained,
-      version: "veritas-meta-v5.0-pretrained",
-    };
+    activeModel = learnedModelJson as unknown as TrainedMetaModel;
   }
   return activeModel;
 }

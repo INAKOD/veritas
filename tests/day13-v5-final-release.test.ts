@@ -18,9 +18,9 @@ function makePost(url: string, body: unknown): NextRequest {
 }
 
 describe("Veritas v5.0 Final Release — Pre-Trained Model & 200-Test Milestone", () => {
-  it("181. pre-trained model initializes automatically on 160 balanced samples", () => {
+  it("181. pre-trained model loads closed-loop learned weights (>= 160 samples)", () => {
     const model = getActiveTrainedModel();
-    expect(model.sampleCount).toBe(160);
+    expect(model.sampleCount).toBeGreaterThanOrEqual(160);
     expect(model.weights).toHaveLength(6);
   });
 

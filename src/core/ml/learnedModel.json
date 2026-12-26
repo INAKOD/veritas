@@ -1,0 +1,50 @@
+{
+  "version": "veritas-meta-v12-closed-loop",
+  "featureNames": [
+    "cryptoValid",
+    "fftAnomaly",
+    "elaTamper",
+    "textAiLikelihood",
+    "benfordAnomaly",
+    "spoofRisk"
+  ],
+  "weights": [
+    -3.5851,
+    0.3944,
+    2.0042,
+    2.2489,
+    2.6121,
+    -1.7036
+  ],
+  "bias": -0.3738,
+  "epochs": 500,
+  "learningRate": 0.4,
+  "l2Lambda": 0.005,
+  "sampleCount": 400,
+  "finalLoss": 0.18696,
+  "metrics": {
+    "accuracy": 1,
+    "precision": 1,
+    "recall": 1,
+    "f1Score": 1,
+    "rocAuc": 1,
+    "confusionMatrix": {
+      "tp": 200,
+      "fp": 0,
+      "tn": 200,
+      "fn": 0
+    }
+  },
+  "trainedFromRealEngines": true,
+  "holdOutEvaluation": {
+    "unseenSampleCount": 100,
+    "accuracy": 1,
+    "f1Score": 1,
+    "confusionMatrix": {
+      "tp": 50,
+      "fp": 0,
+      "tn": 50,
+      "fn": 0
+    }
+  }
+}

@@ -230,6 +230,54 @@ function MatrixThumbnail({
   );
 }
 
+function AudioWaveformCanvas({ samples }: { samples: number[] }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || samples.length === 0) return;
+    const w = 420;
+    const h = 72;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#030706";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(16, 185, 129, 0.25)";
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    const step = w / samples.length;
+    ctx.strokeStyle = "#00e5cc";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    samples.forEach((s, i) => {
+      const x = i * step;
+      const y = h / 2 - Math.max(-1, Math.min(1, s)) * (h * 0.44);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }, [samples]);
+
+  if (samples.length === 0) return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{
+        width: "100%",
+        height: "72px",
+        borderRadius: "10px",
+        border: "1px solid var(--border-strong)",
+        display: "block",
+      }}
+    />
+  );
+}
+
 function makePresetMatrix(kind: "natural" | "tampered" | "moire"): number[][] {
   const size = 32;
   const mat = Array.from({ length: size }, (_, y) =>
@@ -688,6 +736,10 @@ export default function VeritasStudioPage() {
   const [attrInputText, setAttrInputText] = useState("");
   const [attrInputCode, setAttrInputCode] = useState("");
   const [attrFileStatus, setAttrFileStatus] = useState("");
+  const [attrImagePreview, setAttrImagePreview] = useState("");
+  const [attrAudioUrl, setAttrAudioUrl] = useState("");
+  const [attrAudioSamples, setAttrAudioSamples] = useState<number[]>([]);
+  const [attrVideoFrames, setAttrVideoFrames] = useState<number[][][]>([]);
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -698,6 +750,7 @@ export default function VeritasStudioPage() {
   const [masterImageMatrix, setMasterImageMatrix] = useState<number[][] | null>(null);
   const [masterImageBase64, setMasterImageBase64] = useState<string>("");
   const [masterImageName, setMasterImageName] = useState<string>("");
+  const [masterImagePreview, setMasterImagePreview] = useState<string>("");
 
   const [capFileName, setCapFileName] = useState<string>("");
   const [capFileChunks, setCapFileChunks] = useState<string[] | null>(null);
@@ -720,6 +773,7 @@ export default function VeritasStudioPage() {
   const [evAudioMismatch, setEvAudioMismatch] = useState(true);
   const [evImageMatrix, setEvImageMatrix] = useState<number[][] | null>(null);
   const [evImageName, setEvImageName] = useState("");
+  const [evImagePreview, setEvImagePreview] = useState("");
 
   const CITY_COORDS: Record<
     "paris" | "libreville" | "istanbul" | "newyork",
@@ -755,6 +809,7 @@ export default function VeritasStudioPage() {
   async function handleEvImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setEvImagePreview(URL.createObjectURL(file));
     const { matrix } = await extractMatrixAndBase64(file);
     setEvImageMatrix(matrix);
     setEvImageName(file.name);
@@ -897,6 +952,7 @@ export default function VeritasStudioPage() {
   async function handleAttrImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setAttrImagePreview(URL.createObjectURL(file));
     setAttrLoading(true);
     setAttrFileStatus(`Extraction pixels + métadonnées de ${file.name}...`);
     try {
@@ -925,11 +981,13 @@ export default function VeritasStudioPage() {
   async function handleAttrAudioUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setAttrAudioUrl(URL.createObjectURL(file));
     setAttrLoading(true);
     setVoiceError("");
     setAttrFileStatus(`Décodage spectral PCM de ${file.name}...`);
     try {
       const samples = await decodeAudioBlobToSamples(file);
+      setAttrAudioSamples(samples);
       setAttrLabel(`Audio / Note vocale : ${file.name} (${samples.length} échantillons PCM)`);
       const res = await fetch("/api/v1/analyze/attribution", {
         method: "POST",
@@ -964,10 +1022,12 @@ export default function VeritasStudioPage() {
       recorder.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop());
         const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        setAttrAudioUrl(URL.createObjectURL(blob));
         setAttrLoading(true);
         setAttrFileStatus("Analyse spectrale et prosodique de ta note vocale...");
         try {
           const samples = await decodeAudioBlobToSamples(blob);
+          setAttrAudioSamples(samples);
           setAttrLabel(`Note vocale enregistrée au micro (${samples.length} échantillons PCM)`);
           const res = await fetch("/api/v1/analyze/attribution", {
             method: "POST",
@@ -1059,6 +1119,7 @@ export default function VeritasStudioPage() {
         };
       });
 
+      setAttrVideoFrames(frames);
       setAttrLabel(`Vidéo réelle : ${file.name} (${frames.length} frames analysées)`);
       const res = await fetch("/api/v1/analyze/attribution", {
         method: "POST",
@@ -1105,6 +1166,7 @@ export default function VeritasStudioPage() {
   async function handleMasterImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setMasterImagePreview(URL.createObjectURL(file));
     const { matrix, base64 } = await extractMatrixAndBase64(file);
     setMasterImageMatrix(matrix);
     setMasterImageBase64(base64);
@@ -2847,6 +2909,39 @@ export default function VeritasStudioPage() {
                     </div>
                   )}
                 </div>
+                <div className="bento-card" style={{ marginTop: "0.9rem" }}>
+                  <div className="pillar-num" style={{ marginBottom: "0.55rem" }}>
+                    POIDS APPRIS DU MÉTA-MODÈLE (VERT = CONFIANCE · ROUGE = RISQUE)
+                  </div>
+                  <div style={{ display: "grid", gap: "0.45rem" }}>
+                    {trainedModel.featureNames.map((fname, idx) => {
+                      const w = trainedModel.weights[idx] ?? 0;
+                      const pct = Math.min(100, Math.round((Math.abs(w) / 4) * 100));
+                      const isTrust = w < 0;
+                      return (
+                        <div key={fname} style={{ fontSize: "0.78rem" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.18rem" }}>
+                            <code>{fname}</code>
+                            <strong style={{ color: isTrust ? "var(--ok)" : "var(--danger)" }}>
+                              {w >= 0 ? `+${w.toFixed(3)}` : w.toFixed(3)}
+                            </strong>
+                          </div>
+                          <div style={{ height: "7px", background: "#030706", borderRadius: "999px", overflow: "hidden", border: "1px solid var(--border)" }}>
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                height: "100%",
+                                background: isTrust
+                                  ? "linear-gradient(90deg, #10b981, #00e5cc)"
+                                  : "linear-gradient(90deg, #fbbf24, #f87171)",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </>
             )}
 
@@ -3211,8 +3306,23 @@ export default function VeritasStudioPage() {
                   onChange={handleMasterImageSelect}
                 />
                 {masterImageName && (
-                  <div style={{ fontSize: "0.78rem", color: "var(--accent-2)", marginTop: "0.3rem" }}>
-                    ✓ Image prête : {masterImageName}
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginTop: "0.45rem" }}>
+                    {masterImagePreview && (
+                      <img
+                        src={masterImagePreview}
+                        alt={masterImageName}
+                        style={{
+                          width: "64px",
+                          height: "64px",
+                          objectFit: "cover",
+                          borderRadius: "8px",
+                          border: "1px solid var(--border-strong)",
+                        }}
+                      />
+                    )}
+                    <div style={{ fontSize: "0.78rem", color: "var(--accent-2)" }}>
+                      ✓ Image prête : {masterImageName}
+                    </div>
                   </div>
                 )}
               </div>
@@ -3416,6 +3526,21 @@ export default function VeritasStudioPage() {
                   disabled={attrLoading}
                   onChange={handleAttrImageUpload}
                 />
+                {attrImagePreview && (
+                  <img
+                    src={attrImagePreview}
+                    alt="Aperçu image analysée"
+                    style={{
+                      width: "100%",
+                      maxHeight: "170px",
+                      objectFit: "contain",
+                      borderRadius: "10px",
+                      border: "1px solid var(--border-strong)",
+                      background: "#020504",
+                      marginTop: "0.6rem",
+                    }}
+                  />
+                )}
               </div>
             )}
 
@@ -3452,6 +3577,17 @@ export default function VeritasStudioPage() {
                     </button>
                   )}
                 </div>
+                {attrAudioUrl && (
+                  <audio controls src={attrAudioUrl} style={{ width: "100%", height: "36px" }} />
+                )}
+                {attrAudioSamples.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginBottom: "0.3rem" }}>
+                      Forme d&apos;onde PCM extraite ({attrAudioSamples.length} échantillons analysés) :
+                    </div>
+                    <AudioWaveformCanvas samples={attrAudioSamples} />
+                  </div>
+                )}
                 {voiceError && (
                   <div style={{ fontSize: "0.8rem", color: "var(--warn)" }}>
                     {voiceError}
@@ -3471,6 +3607,23 @@ export default function VeritasStudioPage() {
                   disabled={attrLoading}
                   onChange={handleAttrVideoUpload}
                 />
+                {attrVideoFrames.length > 0 && (
+                  <div style={{ marginTop: "0.65rem" }}>
+                    <div style={{ fontSize: "0.74rem", color: "var(--accent-2)", marginBottom: "0.35rem" }}>
+                      {attrVideoFrames.length} frames séquentielles extraites de ta vidéo :
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.45rem" }}>
+                      {attrVideoFrames.map((frame, i) => (
+                        <div key={i}>
+                          <MatrixThumbnail matrix={frame} alt={`Frame ${i + 1}`} />
+                          <div style={{ fontSize: "0.68rem", textAlign: "center", color: "var(--muted)", marginTop: "0.2rem" }}>
+                            Frame {i + 1}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -4050,8 +4203,23 @@ export default function VeritasStudioPage() {
                   onChange={handleEvImageUpload}
                 />
                 {evImageName && (
-                  <div style={{ fontSize: "0.75rem", color: "var(--accent-2)", marginTop: "0.25rem" }}>
-                    ✓ {evImageName}
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", marginTop: "0.45rem" }}>
+                    {evImagePreview && (
+                      <img
+                        src={evImagePreview}
+                        alt={evImageName}
+                        style={{
+                          width: "56px",
+                          height: "56px",
+                          objectFit: "cover",
+                          borderRadius: "8px",
+                          border: "1px solid var(--border-strong)",
+                        }}
+                      />
+                    )}
+                    <div style={{ fontSize: "0.75rem", color: "var(--accent-2)" }}>
+                      ✓ {evImageName}
+                    </div>
                   </div>
                 )}
               </div>

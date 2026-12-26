@@ -22,6 +22,7 @@ import type {
   TrainedMetaModel,
   VeritasBenchmarkReport,
 } from "@/core/ml";
+import type { NineQuestionInvestigationReport } from "@/core/attribution";
 
 type TabId =
   | "certify"
@@ -31,7 +32,8 @@ type TabId =
   | "ml"
   | "project"
   | "metadata"
-  | "master";
+  | "master"
+  | "attribution";
 
 interface MasterAuditResponse {
   auditSummary: {
@@ -201,6 +203,68 @@ export default function VeritasStudioPage() {
   const [diffResult, setDiffResult] = useState<ProvenanceDiffResult | null>(
     null
   );
+
+  // --- Tab 9: Multimodal Attribution, Deepfake & 9 Forensic Questions ---
+  const [attrLoading, setAttrLoading] = useState(false);
+  const [attrLabel, setAttrLabel] = useState("Choisissez une modalité à investiguer");
+  const [attrResult, setAttrResult] =
+    useState<NineQuestionInvestigationReport | null>(null);
+
+  async function runAttributionPreset(
+    preset: "text_gpt" | "image_faceswap" | "video_sora" | "audio_clone" | "code_ai"
+  ) {
+    setAttrLoading(true);
+    try {
+      let body: Record<string, unknown>;
+      if (preset === "text_gpt") {
+        setAttrLabel("Texte — GPT / Claude / Gemini / LLaMA / Mistral");
+        body = {
+          modality: "text",
+          text: "En conclusion, il est important de noter que le système analyse les données avec une grande précision. Par conséquent, le module vérifie les métadonnées avec une grande rigueur. En conclusion, il est important de noter que le moteur produit des résultats fiables.",
+        };
+      } else if (preset === "image_faceswap") {
+        setAttrLabel("Image & Face-Swap — Midjourney / DALL-E / SD / Flux");
+        const bytes = new Uint8Array([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+          ...Array.from("tEXtparameters: Steps: 30, Sampler: Euler, Negative prompt: blurry, ComfyUI", (c) => c.charCodeAt(0)),
+        ]);
+        body = {
+          modality: "image",
+          pixelMatrix: makePresetMatrix("tampered"),
+          fileBase64: btoa(String.fromCharCode(...bytes)),
+          fileName: "portrait_faceswap.png",
+        };
+      } else if (preset === "video_sora") {
+        setAttrLabel("Vidéo — Sora / Runway / Kling (Cohérence Temporelle)");
+        const f1 = makePresetMatrix("natural");
+        const f2 = makePresetMatrix("moire");
+        const f3 = makePresetMatrix("natural");
+        body = { modality: "video", videoFrames: [f1, f2, f3] };
+      } else if (preset === "audio_clone") {
+        setAttrLabel("Audio — ElevenLabs / Whisper / Suno (Clone Vocal)");
+        const samples = Array.from({ length: 128 }, (_, i) =>
+          Math.sin((2 * Math.PI * 2 * i) / 128)
+        );
+        body = { modality: "audio", audioSamples: samples };
+      } else {
+        setAttrLabel("Code — Copilot / Claude / GPT");
+        body = {
+          modality: "code",
+          code: "/**\n * @param x number\n * @returns number\n */\n// 1. Validate input\n// 2. Compute result\n// 3. Return value\nexport function calc(x: number) {\n  return x * 2;\n}",
+        };
+      }
+
+      const res = await fetch("/api/v1/analyze/attribution", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (res.ok) setAttrResult(data);
+    } finally {
+      setAttrLoading(false);
+    }
+  }
 
   async function runMasterScenario(kind: "authentic" | "attack") {
     setMasterLoading(true);
@@ -689,25 +753,22 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v5.0 — Version Finale : 16 APIs +
-            8 Onglets + Modèle Pré-Entraîné + CI GitHub + 200 Tests
+            <span className="dot" /> Veritas v6.0 — Attribution IA Multimodale,
+            Deepfake & 9 Questions Forensiques (17 APIs · 225 Tests)
           </div>
-          <h1 className="title">VERITAS Studio v5.0</h1>
+          <h1 className="title">VERITAS Studio v6.0</h1>
           <p className="subtitle">
-            Plateforme complète de <strong>certification cryptographique</strong>{" "}
-            (Ed25519, Merkle, QR Code),{" "}
-            <strong>forensique mathématique & métadonnées binaires</strong> (FFT
-            2D, ELA, Benford, Diff IA, PDF/PNG/C2PA),{" "}
-            <strong>caméra live anti-spoofing + OCR</strong> et{" "}
-            <strong>Master Audit Orchestrator (16 endpoints OpenAPI 3.1)</strong>.
+            Certification cryptographique, forensique mathématique,{" "}
+            <strong>attribution probabiliste séparée</strong> (Texte, Image,
+            Vidéo, Audio, Code + garde-fou <code>INDETERMINATE</code>) et{" "}
+            <strong>Enquêteur 9 Questions</strong>.
           </p>
         </div>
         <div className="pill-row">
-          <span className="pill">Ed25519 + Merkle</span>
-          <span className="pill">16 APIs OpenAPI</span>
-          <span className="pill">Modèle Pré-Entraîné</span>
-          <span className="pill">CI GitHub ✓</span>
-          <span className="pill">200 Tests ✓</span>
+          <span className="pill">5 Modalités IA</span>
+          <span className="pill">P(Famille | IA)</span>
+          <span className="pill">17 APIs OpenAPI</span>
+          <span className="pill">225 Tests ✓</span>
         </div>
       </header>
 
@@ -759,6 +820,12 @@ export default function VeritasStudioPage() {
           onClick={() => setActiveTab("master")}
         >
           8. Master Audit, Diff IA & Mind Map
+        </button>
+        <button
+          className={`tab ${activeTab === "attribution" ? "active" : ""}`}
+          onClick={() => setActiveTab("attribution")}
+        >
+          9. Attribution IA, Deepfake & 9 Questions
         </button>
       </nav>
 
@@ -1923,6 +1990,156 @@ export default function VeritasStudioPage() {
                 border: "1px solid #1e293b",
               }}
             />
+          </section>
+        </div>
+      )}
+      {activeTab === "attribution" && (
+        <div className="grid-2">
+          <section className="panel">
+            <h2>Attribution Multimodale & Deepfake Forensics</h2>
+            <p className="panel-desc">
+              Sépare strictement <strong>AI Generation Likelihood</strong>,{" "}
+              <strong>AI Assisted Likelihood</strong>,{" "}
+              <strong>AI Content Ratio</strong> et la{" "}
+              <strong>probabilité conditionnelle P(Famille | IA)</strong> avec
+              catégorie <code>INDETERMINATE</code> obligatoire si les preuves
+              sont insuffisantes.
+            </p>
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                disabled={attrLoading}
+                onClick={() => runAttributionPreset("text_gpt")}
+              >
+                Texte (GPT/Claude/Gemini/LLaMA/Mistral)
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={attrLoading}
+                onClick={() => runAttributionPreset("image_faceswap")}
+              >
+                Image & Face-Swap (MJ/DALL-E/SD/Flux)
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={attrLoading}
+                onClick={() => runAttributionPreset("video_sora")}
+              >
+                Vidéo (Sora/Runway/Kling)
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={attrLoading}
+                onClick={() => runAttributionPreset("audio_clone")}
+              >
+                Audio (ElevenLabs/Whisper/Suno)
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={attrLoading}
+                onClick={() => runAttributionPreset("code_ai")}
+              >
+                Code (Copilot/Claude/GPT)
+              </button>
+            </div>
+
+            {attrResult && (
+              <>
+                <div className="metric-grid">
+                  <div className="metric-card">
+                    <div className="metric-label">AI Generation Likelihood</div>
+                    <div className="metric-val">
+                      {attrResult.fingerprint.probabilities.aiGenerationLikelihood}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">AI Assisted Likelihood</div>
+                    <div className="metric-val">
+                      {attrResult.fingerprint.probabilities.aiAssistedLikelihood}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">AI Content Ratio</div>
+                    <div className="metric-val">
+                      {attrResult.fingerprint.probabilities.aiContentRatioPercent}%
+                    </div>
+                  </div>
+                  <div className="metric-card">
+                    <div className="metric-label">P(Famille | IA)</div>
+                    <div className="metric-val" style={{ fontSize: "0.95rem" }}>
+                      {
+                        attrResult.fingerprint.probabilities
+                          .conditionalAttribution.topFamily
+                      }
+                    </div>
+                  </div>
+                </div>
+                <div className="code-box" style={{ marginTop: "1rem" }}>
+                  <div>
+                    <strong>Note Probabiliste :</strong>{" "}
+                    {
+                      attrResult.fingerprint.probabilities
+                        .conditionalAttribution.note
+                    }
+                  </div>
+                  {attrResult.fingerprint.deepfakeMetrics && (
+                    <div style={{ marginTop: "0.4rem" }}>
+                      <strong>Deepfake / Face-Swap :</strong>{" "}
+                      {attrResult.fingerprint.deepfakeMetrics.faceSwapSuspected
+                        ? "SUSPECTÉ"
+                        : "NON"}{" "}
+                      (Discontinuité :{" "}
+                      {
+                        attrResult.fingerprint.deepfakeMetrics
+                          .boundaryDiscontinuityScore
+                      }
+                      /100)
+                    </div>
+                  )}
+                  {attrResult.fingerprint.audioMetrics && (
+                    <div style={{ marginTop: "0.4rem" }}>
+                      <strong>Indice Clone Vocal :</strong>{" "}
+                      {attrResult.fingerprint.audioMetrics.voiceCloneIndex}/100
+                    </div>
+                  )}
+                  {attrResult.fingerprint.videoMetrics && (
+                    <div style={{ marginTop: "0.4rem" }}>
+                      <strong>Cohérence Temporelle Vidéo :</strong>{" "}
+                      {attrResult.fingerprint.videoMetrics.temporalCoherenceScore}
+                      /100 ({attrResult.fingerprint.videoMetrics.interFrameAnomalySpikes}{" "}
+                      sauts)
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2>Rapport d’Enquête — Les 9 Questions Forensiques</h2>
+            <p className="panel-desc">{attrLabel}</p>
+            {!attrResult ? (
+              <div className="code-box">
+                Cliquez sur une des 5 modalités à gauche pour générer le rapport
+                structuré répondant aux 9 questions forensiques.
+              </div>
+            ) : (
+              <div className="code-box">
+                <ul className="check-list">
+                  {attrResult.questions.map((q) => (
+                    <li key={q.id}>
+                      <strong>
+                        {q.id} [{q.answer}]
+                      </strong>{" "}
+                      — {q.question}
+                      <div style={{ color: "#94a3b8", fontSize: "0.78rem" }}>
+                        {q.explanation}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </div>
       )}

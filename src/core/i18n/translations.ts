@@ -69,7 +69,7 @@ export interface UiDictionary {
 export const TRANSLATIONS: Record<Lang, UiDictionary> = {
   fr: {
     badge:
-      "Veritas v9.0 — Evidence Intelligence Trilingue (FR/EN/TR) · 20 APIs · 300 Tests",
+      "Veritas v12.0 Final — Evidence Intelligence Trilingue (FR/EN/TR) · 20 APIs · 1 525 Tests",
     title: "VERITAS Evidence Intelligence",
     subtitle:
       "Ne pas seulement détecter le faux, mais comprendre ce qui s'est passé : filiation numérique (Continuity Engine), attribution IA 5 modalités, Reality Gap, Unknown OOD, Dispute Protocol et certification Ed25519.",
@@ -141,7 +141,7 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
   },
   en: {
     badge:
-      "Veritas v9.0 — Trilingual Evidence Intelligence (FR/EN/TR) · 20 APIs · 300 Tests",
+      "Veritas v12.0 Final — Trilingual Evidence Intelligence (FR/EN/TR) · 20 APIs · 1,525 Tests",
     title: "VERITAS Evidence Intelligence",
     subtitle:
       "Not just detecting what's fake. Understanding what happened: Digital Content Lineage (Continuity Engine), 5-modality AI attribution, Reality Gap, Unknown OOD detection, Independent Dispute Protocol & Ed25519 certification.",
@@ -213,7 +213,7 @@ export const TRANSLATIONS: Record<Lang, UiDictionary> = {
   },
   tr: {
     badge:
-      "Veritas v9.0 — Üç Dilli Evidence Intelligence (FR/EN/TR) · 20 API · 300 Test",
+      "Veritas v12.0 Final — Üç Dilli Evidence Intelligence (FR/EN/TR) · 20 API · 1.525 Test",
     title: "VERITAS Evidence Intelligence",
     subtitle:
       "Yalnızca sahteyi tespit etmek değil, ne olduğunu anlamak: Dijital İçerik Soy Ağacı (Continuity Engine), 5 modlu yapay zeka atfı, Reality Gap, Bilinmeyen OOD tespiti, Bağımsız İtiraz Protokolü ve Ed25519 sertifikasyonu.",

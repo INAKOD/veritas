@@ -1,10 +1,10 @@
-# VERITAS — Evidence Intelligence Platform (v10.0)
+# VERITAS — Evidence Intelligence Platform (v12.0 Final)
 
 > *Not just detecting what's fake. Understanding what happened.*
 
 [![Démo Live Vercel](https://img.shields.io/badge/Tester_Veritas_Live-veritas--nine--theta.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://veritas-nine-theta.vercel.app)
 [![Veritas CI](https://github.com/INAKOD/veritas/actions/workflows/ci.yml/badge.svg)](https://github.com/INAKOD/veritas/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/Tests_Automatis%C3%A9s-315%2F315_PASS-0ea5e9?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests_Automatis%C3%A9s-1525%2F1525_PASS-0ea5e9?style=for-the-badge)
 ![OpenAPI](https://img.shields.io/badge/OpenAPI_3.1-20_Endpoints-818cf8?style=for-the-badge)
 ![i18n](https://img.shields.io/badge/Languages-FR_%7C_EN_%7C_TR-f59e0b?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-ef4444?style=for-the-badge)
@@ -50,11 +50,11 @@ const lineage = await veritas.runContinuityBenchmark();
 
 ---
 
-## Lancer en local & Exécuter les 315 tests
+## Lancer en local & Exécuter les 1 525 tests
 
 ```bash
 npm install
-npm test        # 315 tests automatisés (18 suites Vitest)
+npm test        # 1 525 tests automatisés (23 suites Vitest)
 npm run build   # Build de production Next.js
 npm run dev     # http://localhost:3000
 ```

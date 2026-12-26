@@ -972,7 +972,7 @@ export default function VeritasStudioPage() {
             <Link href="/dossier" className="pill" style={{ color: "#34d399", textDecoration: "none" }}>
               Dossier PDF (FR/EN/TR) &rarr;
             </Link>
-            <span className="pill">325 Tests ✓</span>
+            <span className="pill">1 525 Tests ✓</span>
           </div>
         </div>
       </header>

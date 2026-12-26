@@ -22,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run automated test suite (165 tests)
+      - name: Run automated test suite (1,525 tests)
         run: npm test
 
       - name: TypeScript typecheck

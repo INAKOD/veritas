@@ -1,2615 +1,713 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import type {
-  AiInvolvementLevel,
-  VerificationResult,
-  VeritasCertificate,
-} from "@/core/crypto/signer";
-import type {
-  BenfordAnalysis,
-  ElaResidualAnalysis,
-  Fft2DAnalysis,
-  MetadataForensicsResult,
-  ProvenanceDiffResult,
-  TextForensicsResult,
-  VeritasTrustReport,
-} from "@/core/forensics";
-import type { LiveFrameAnalysisResult } from "@/core/vision";
-import type {
-  ClaimVerificationResult,
-  MetaPrediction,
-  TrainedMetaModel,
-  VeritasBenchmarkReport,
-} from "@/core/ml";
-import type { NineQuestionInvestigationReport } from "@/core/attribution";
-import type { Continuity20BenchmarkReport } from "@/core/continuity";
-import type {
-  DisputeProtocolReport,
-  RealityConsistencyReport,
-  UnknownPatternReport,
-} from "@/core/evidence";
-import type { TemporalIntegrityReport } from "@/core/capture";
-import { TRANSLATIONS, type Lang } from "@/core/i18n/translations";
+import type { Lang } from "@/core/i18n/translations";
 
-type TabId =
-  | "certify"
-  | "text"
-  | "pixels"
-  | "camera"
-  | "ml"
-  | "project"
-  | "metadata"
-  | "master"
-  | "attribution"
-  | "continuity"
-  | "evidence"
-  | "capture";
-
-interface EvidenceApiResponse {
-  realityReport?: RealityConsistencyReport;
-  unknownPatternReport?: UnknownPatternReport;
-  disputeReport?: DisputeProtocolReport;
+interface DemoPreviewResult {
+  kind: "certify" | "continuity" | "model";
+  title: string;
+  badge: string;
+  badgeOk: boolean;
+  latencyMs: number;
+  metrics: Array<{ label: string; value: string }>;
+  summary: string;
+  studioHref: string;
 }
 
-interface MasterAuditResponse {
-  auditSummary: {
-    title: string;
-    auditedAt: string;
-    enginesExecuted: string[];
-    trustScore: number;
-    trustVerdict: string;
-    metaPrediction: MetaPrediction;
-  };
-  auditCertificate?: VeritasCertificate;
-}
-
-interface ProjectAuditResponse {
-  projectName: string;
-  merkleRoot: string;
-  fileCount: number;
-  averageAiLikelihoodScore: number;
-  certificate: VeritasCertificate;
-  qrSvg: string;
-  fileAudits: Array<{
-    path: string;
-    sha256: string;
-    bytes: number;
-    aiLikelihoodScore: number;
-    charEntropy: number;
-    merkleProof: Array<{ position: "left" | "right"; hash: string }>;
-  }>;
-}
-
-interface TextApiResponse {
-  textForensics: TextForensicsResult;
-  benford: BenfordAnalysis;
-  trustReport: VeritasTrustReport;
-}
-
-interface ForensicsApiResponse {
-  fft?: Fft2DAnalysis;
-  ela?: ElaResidualAnalysis;
-  dHash?: string;
-  trustReport: VeritasTrustReport;
-}
-
-function makePresetMatrix(kind: "natural" | "tampered" | "moire"): number[][] {
-  const size = 32;
-  const mat = Array.from({ length: size }, (_, y) =>
-    Array.from({ length: size }, (_, x) => {
-      if (kind === "moire") {
-        return Math.round(
-          128 +
-            90 *
-              Math.sin((2 * Math.PI * x) / 4) *
-              Math.cos((2 * Math.PI * y) / 4)
-        );
-      }
-      return Math.round(((x + y) / (2 * size)) * 210 + 20);
-    })
-  );
-  if (kind === "tampered") {
-    for (let y = 6; y < 14; y++) {
-      for (let x = 16; x < 24; x++) {
-        mat[y][x] = (x + y) % 2 === 0 ? 250 : 5;
-      }
-    }
+const LANDING_COPY: Record<
+  Lang,
+  {
+    navPlatform: string;
+    navStudio: string;
+    navApi: string;
+    navDossier: string;
+    openStudio: string;
+    heroSub: string;
+    ctaPrimary: string;
+    ctaSecondary: string;
+    pillarsEyebrow: string;
+    pillarsTitle: string;
+    pillarsSub: string;
+    pillars: Array<{
+      num: string;
+      title: string;
+      desc: string;
+      tags: string[];
+      cta: string;
+      href: string;
+    }>;
+    previewEyebrow: string;
+    previewTitle: string;
+    previewSub: string;
+    demoBtns: {
+      certify: string;
+      continuity: string;
+      model: string;
+    };
+    previewPlaceholder: string;
+    openFullTool: string;
+    mapEyebrow: string;
+    mapTitle: string;
+    mapSub: string;
+    poles: Array<{ num: string; title: string; items: string; href: string }>;
+    stats: Array<{ value: string; label: string }>;
   }
-  return mat;
-}
+> = {
+  fr: {
+    navPlatform: "Plateforme",
+    navStudio: "Studio",
+    navApi: "API Docs",
+    navDossier: "Dossier PDF",
+    openStudio: "Lancer le Studio →",
+    heroSub:
+      "Intelligence de la preuve numérique : prouvez cryptographiquement l'intégrité, reconstruisez la filiation malgré les transformations, confrontez les contradictions et rendez chaque verdict contestable.",
+    ctaPrimary: "Lancer le Studio Veritas →",
+    ctaSecondary: "Explorer les 20 APIs",
+    pillarsEyebrow: "Architecture Evidence Intelligence",
+    pillarsTitle: "Trois capacités que les détecteurs classiques ne résolvent pas",
+    pillarsSub:
+      "Chaque moteur est séparé, mesuré et vérifiable — sans jamais confondre preuve cryptographique et estimation statistique.",
+    pillars: [
+      {
+        num: "01 · PROUVER",
+        title: "Prouver & Certifier",
+        desc: "Scellement asymétrique Ed25519, arbres de Merkle multi-fichiers, QR de vérification et chaîne cryptographique dès la capture (Trusted Capture).",
+        tags: ["Ed25519", "SHA-256", "Merkle", "Trusted Capture"],
+        cta: "Ouvrir Certifier & Capturer →",
+        href: "/studio?pole=certify",
+      },
+      {
+        num: "02 · RECONSTRUIRE",
+        title: "Reconstruire la Filiation",
+        desc: "Veritas Continuity Engine retrouve l'origine d'un média après 20 transformations (compression, recadrage, filtres, capture d'écran) avec 0 faux rapprochement.",
+        tags: ["Continuity 20/20", "AI DNA", "9 Questions", "INDETERMINATE"],
+        cta: "Ouvrir Filiation & AI DNA →",
+        href: "/studio?pole=investigate&tool=continuity",
+      },
+      {
+        num: "03 · CONFRONTER",
+        title: "Confronter & Contester",
+        desc: "Croisement multimodal des preuves (Reality Gap), détection d'anomalies inconnues (OOD) et contre-expertise indépendante sans cacher les désaccords.",
+        tags: ["Reality Gap", "Dispute Protocol", "Unknown OOD", "ML Closed-Loop"],
+        cta: "Ouvrir Enquêter & Contester →",
+        href: "/studio?pole=investigate&tool=evidence",
+      },
+    ],
+    previewEyebrow: "Aperçu en direct",
+    previewTitle: "À quoi ressemble un test dans Veritas ?",
+    previewSub:
+      "Clique sur un scénario ci-dessous pour exécuter un vrai appel API en direct et voir le rendu structuré avant d'entrer dans le Studio complet.",
+    demoBtns: {
+      certify: "1. Tester Signature Ed25519",
+      continuity: "2. Tester Filiation (20 Transfos)",
+      model: "3. Inspecter Modèle IA Entraîné",
+    },
+    previewPlaceholder:
+      "Sélectionne l'un des 3 tests réels ci-dessus pour voir la télémétrie en direct.",
+    openFullTool: "Ouvrir cet outil complet dans le Studio →",
+    mapEyebrow: "Organisation claire · 5 Pôles",
+    mapTitle: "Tout est rangé dans 5 espaces dédiés",
+    mapSub:
+      "Fini les 12 onglets mélangés : chaque outil est classé par mission dans le Studio Veritas.",
+    poles: [
+      {
+        num: "PÔLE 01",
+        title: "Vue d'ensemble",
+        items: "Cockpit télémétrie · État API · Accès rapide",
+        href: "/studio?pole=overview",
+      },
+      {
+        num: "PÔLE 02",
+        title: "Certifier & Capturer",
+        items: "Ed25519 · Projet Merkle · Trusted Capture",
+        href: "/studio?pole=certify",
+      },
+      {
+        num: "PÔLE 03",
+        title: "Analyser & Attribuer",
+        items: "Audit Complet · AI DNA 9Q · Texte · Pixels · OCR",
+        href: "/studio?pole=analyze",
+      },
+      {
+        num: "PÔLE 04",
+        title: "Enquêter & Contester",
+        items: "Continuity Lineage · Reality Gap · Dispute & OOD",
+        href: "/studio?pole=investigate",
+      },
+      {
+        num: "PÔLE 05",
+        title: "Laboratoire IA & API",
+        items: "Modèle Closed-Loop · Benchmarks · OpenAPI · PDF",
+        href: "/studio?pole=lab",
+      },
+    ],
+    stats: [
+      { value: "1 530", label: "Tests automatisés vérifiés" },
+      { value: "10 400", label: "Exécutions stress 4 piliers" },
+      { value: "20", label: "Endpoints REST OpenAPI 3.1" },
+      { value: "100 %", label: "F1 Hold-Out Closed-Loop ML" },
+    ],
+  },
+  en: {
+    navPlatform: "Platform",
+    navStudio: "Studio",
+    navApi: "API Docs",
+    navDossier: "PDF Dossier",
+    openStudio: "Open Studio →",
+    heroSub:
+      "Digital Evidence Intelligence: cryptographically prove integrity, reconstruct content lineage across transformations, confront multimodal contradictions, and make every verdict contestable.",
+    ctaPrimary: "Launch Veritas Studio →",
+    ctaSecondary: "Explore 20 APIs",
+    pillarsEyebrow: "Evidence Intelligence Architecture",
+    pillarsTitle: "Three capabilities classical detectors cannot solve",
+    pillarsSub:
+      "Every engine is isolated, measured, and verifiable — strictly separating cryptographic proofs from statistical estimates.",
+    pillars: [
+      {
+        num: "01 · PROVE",
+        title: "Prove & Certify",
+        desc: "Ed25519 asymmetric sealing, multi-file Merkle trees, verification QR codes, and segment hash-chaining from capture (Trusted Capture).",
+        tags: ["Ed25519", "SHA-256", "Merkle", "Trusted Capture"],
+        cta: "Open Certify & Capture →",
+        href: "/studio?pole=certify",
+      },
+      {
+        num: "02 · RECONSTRUCT",
+        title: "Reconstruct Lineage",
+        desc: "Veritas Continuity Engine recovers media ancestry across 20 transformations (compression, crop, filters, screenshots) with 0 false matches.",
+        tags: ["Continuity 20/20", "AI DNA", "9 Questions", "INDETERMINATE"],
+        cta: "Open Lineage & AI DNA →",
+        href: "/studio?pole=investigate&tool=continuity",
+      },
+      {
+        num: "03 · CONFRONT",
+        title: "Confront & Contest",
+        desc: "Multimodal evidence cross-checking (Reality Gap), out-of-distribution anomaly detection (OOD), and independent counter-expertise.",
+        tags: ["Reality Gap", "Dispute Protocol", "Unknown OOD", "Closed-Loop ML"],
+        cta: "Open Investigate & Dispute →",
+        href: "/studio?pole=investigate&tool=evidence",
+      },
+    ],
+    previewEyebrow: "Live Preview",
+    previewTitle: "What does running a test in Veritas look like?",
+    previewSub:
+      "Click any scenario below to execute a real live API call and inspect the structured telemetry output before entering the full Studio.",
+    demoBtns: {
+      certify: "1. Test Ed25519 Signature",
+      continuity: "2. Test Lineage (20 Transforms)",
+      model: "3. Inspect Trained AI Model",
+    },
+    previewPlaceholder:
+      "Pick one of the 3 live tests above to inspect real-time telemetry.",
+    openFullTool: "Open this full tool inside Studio →",
+    mapEyebrow: "Clean Organization · 5 Poles",
+    mapTitle: "Everything organized into 5 dedicated workspaces",
+    mapSub:
+      "No more cluttered 12-tab piles: every forensic engine lives in its clear mission pole inside Veritas Studio.",
+    poles: [
+      {
+        num: "POLE 01",
+        title: "Overview",
+        items: "Telemetry Cockpit · API Status · Quick Launch",
+        href: "/studio?pole=overview",
+      },
+      {
+        num: "POLE 02",
+        title: "Certify & Capture",
+        items: "Ed25519 · Merkle Project · Trusted Capture",
+        href: "/studio?pole=certify",
+      },
+      {
+        num: "POLE 03",
+        title: "Analyze & Attribute",
+        items: "Full Audit · AI DNA 9Q · Text · Pixels · OCR",
+        href: "/studio?pole=analyze",
+      },
+      {
+        num: "POLE 04",
+        title: "Investigate & Dispute",
+        items: "Continuity Lineage · Reality Gap · Dispute & OOD",
+        href: "/studio?pole=investigate",
+      },
+      {
+        num: "POLE 05",
+        title: "AI Lab & API",
+        items: "Closed-Loop Model · Benchmarks · OpenAPI · PDF",
+        href: "/studio?pole=lab",
+      },
+    ],
+    stats: [
+      { value: "1,530", label: "Verified automated tests" },
+      { value: "10,400", label: "4-pillar stress executions" },
+      { value: "20", label: "OpenAPI 3.1 REST endpoints" },
+      { value: "100%", label: "Closed-Loop Hold-Out F1" },
+    ],
+  },
+  tr: {
+    navPlatform: "Platform",
+    navStudio: "Stüdyo",
+    navApi: "API Dok.",
+    navDossier: "PDF Dosya",
+    openStudio: "Stüdyoyu Aç →",
+    heroSub:
+      "Dijital Kanıt İstihbaratı: bütünlüğü kriptografik olarak kanıtlayın, dönüşümlere rağmen içerik soyunu yeniden kurun, çelişkileri karşılaştırın ve her kararı itiraz edilebilir kılın.",
+    ctaPrimary: "Veritas Stüdyoyu Başlat →",
+    ctaSecondary: "20 API'yi Keşfet",
+    pillarsEyebrow: "Evidence Intelligence Mimarisi",
+    pillarsTitle: "Klasik dedektörlerin çözemediği üç yetenek",
+    pillarsSub:
+      "Her motor izole, ölçülebilir ve doğrulanabilirdir — kriptografik kanıt ile istatistiksel tahmin asla karıştırılmaz.",
+    pillars: [
+      {
+        num: "01 · KANITLA",
+        title: "Kanıtla & Sertifikala",
+        desc: "Ed25519 asimetrik mühürleme, çok dosyalı Merkle ağaçları, doğrulama QR kodları ve çekim anından itibaren kriptografik zincir (Trusted Capture).",
+        tags: ["Ed25519", "SHA-256", "Merkle", "Trusted Capture"],
+        cta: "Sertifikasyon Stüdyosunu Aç →",
+        href: "/studio?pole=certify",
+      },
+      {
+        num: "02 · YENİDEN KUR",
+        title: "İçerik Soyunu Yeniden Kur",
+        desc: "Veritas Continuity Engine, 20 dönüşümden sonra bile (sıkıştırma, kırpma, filtre, ekran görüntüsü) 0 yanlış eşleşme ile kaynağı bulur.",
+        tags: ["Continuity 20/20", "AI DNA", "9 Soru", "INDETERMINATE"],
+        cta: "Soy & AI DNA Stüdyosunu Aç →",
+        href: "/studio?pole=investigate&tool=continuity",
+      },
+      {
+        num: "03 · KARŞILAŞTIR",
+        title: "Çelişkileri Karşılaştır & İtiraz Et",
+        desc: "Çok modlu kanıt tutarlılığı (Reality Gap), bilinmeyen anomali tespiti (OOD) ve bağımsız karşı inceleme protokolü.",
+        tags: ["Reality Gap", "Dispute Protocol", "Unknown OOD", "Closed-Loop ML"],
+        cta: "Soruşturma & İtiraz Stüdyosunu Aç →",
+        href: "/studio?pole=investigate&tool=evidence",
+      },
+    ],
+    previewEyebrow: "Canlı Önizleme",
+    previewTitle: "Veritas'ta bir test nasıl görünür?",
+    previewSub:
+      "Stüdyoya girmeden önce gerçek bir canlı API çağrısı çalıştırmak ve düzenli telemetri sonucunu görmek için aşağıdan bir senaryo seç.",
+    demoBtns: {
+      certify: "1. Ed25519 İmzayı Test Et",
+      continuity: "2. 20 Dönüşüm Soyunu Test Et",
+      model: "3. Eğitilmiş YZ Modelini İncele",
+    },
+    previewPlaceholder:
+      "Canlı telemetri çıktısını görmek için yukarıdaki 3 gerçek testten birini seç.",
+    openFullTool: "Bu aracın tamamını Stüdyoda aç →",
+    mapEyebrow: "Temiz Düzen · 5 Bölüm",
+    mapTitle: "Her şey 5 düzenli çalışma alanında",
+    mapSub:
+      "Artık karışık 12 sekme yok: her adli motor Veritas Stüdyo içinde kendi görev bölümünde yer alır.",
+    poles: [
+      {
+        num: "BÖLÜM 01",
+        title: "Genel Bakış",
+        items: "Telemetri Kokpiti · API Durumu · Hızlı Başlat",
+        href: "/studio?pole=overview",
+      },
+      {
+        num: "BÖLÜM 02",
+        title: "Sertifikala & Yakala",
+        items: "Ed25519 · Merkle Projesi · Trusted Capture",
+        href: "/studio?pole=certify",
+      },
+      {
+        num: "BÖLÜM 03",
+        title: "Analiz & Atıf",
+        items: "Tam Denetim · AI DNA 9S · Metin · Piksel · OCR",
+        href: "/studio?pole=analyze",
+      },
+      {
+        num: "BÖLÜM 04",
+        title: "Soruştur & İtiraz Et",
+        items: "Continuity Lineage · Reality Gap · Dispute & OOD",
+        href: "/studio?pole=investigate",
+      },
+      {
+        num: "BÖLÜM 05",
+        title: "YZ Laboratuvarı & API",
+        items: "Closed-Loop Model · Benchmark · OpenAPI · PDF",
+        href: "/studio?pole=lab",
+      },
+    ],
+    stats: [
+      { value: "1.530", label: "Doğrulanmış otomatik test" },
+      { value: "10.400", label: "4 sütun stres çalıştırması" },
+      { value: "20", label: "OpenAPI 3.1 REST uç noktası" },
+      { value: "%100", label: "Closed-Loop Hold-Out F1" },
+    ],
+  },
+};
 
-function makeCameraPreset(kind: "paper" | "blurry" | "screen"): number[][] {
-  const size = 32;
-  if (kind === "blurry") {
-    return Array.from({ length: size }, (_, y) =>
-      Array.from({ length: size }, (_, x) =>
-        Math.round(125 + 6 * Math.sin((x + y) / 10))
-      )
-    );
-  }
-  if (kind === "screen") {
-    return Array.from({ length: size }, (_, y) =>
-      Array.from({ length: size }, (_, x) => {
-        if (y < 6 && x < 24) return 252; // specular glare band
-        return Math.round(
-          135 +
-            85 *
-              Math.sin((2 * Math.PI * x) / 4) *
-              Math.cos((2 * Math.PI * y) / 4)
-        );
-      })
-    );
-  }
-  // Crisp physical paper document on dark desk with clean text lines
-  return Array.from({ length: size }, (_, y) =>
-    Array.from({ length: size }, (_, x) => {
-      const inDoc = x >= 4 && x <= 27 && y >= 4 && y <= 27;
-      if (!inDoc) return 35;
-      const isTextLine = y % 4 === 0 && x >= 7 && x <= 24 && (x % 3 !== 0);
-      return isTextLine ? 55 : 210;
-    })
-  );
-}
-
-export default function VeritasStudioPage() {
+export default function VeritasShowcasePage() {
   const [lang, setLang] = useState<Lang>("fr");
-  const t = TRANSLATIONS[lang];
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
+  const [demoResult, setDemoResult] = useState<DemoPreviewResult | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("veritas_lang") as Lang | null;
-      if (saved === "fr" || saved === "en" || saved === "tr") {
-        setLang(saved);
-      }
-    } catch {}
+    const saved = window.localStorage.getItem("veritas_lang") as Lang | null;
+    if (saved === "fr" || saved === "en" || saved === "tr") {
+      setLang(saved);
+    }
   }, []);
 
-  function changeLang(next: Lang) {
+  function switchLang(next: Lang) {
     setLang(next);
-    try {
-      window.localStorage.setItem("veritas_lang", next);
-      document.documentElement.lang = next;
-    } catch {}
+    window.localStorage.setItem("veritas_lang", next);
   }
 
-  const [activeTab, setActiveTab] = useState<TabId>("certify");
-
-  // --- Tab 1: Certification ---
-  const [title, setTitle] = useState("Rapport d'Audit Veritas");
-  const [author, setAuthor] = useState("INAKOD");
-  const [aiInvolvement, setAiInvolvement] =
-    useState<AiInvolvementLevel>("assisted");
-  const [aiModels, setAiModels] = useState("Veritas-v0.2, Qwen2.5");
-  const [content, setContent] = useState(
-    "Ce document est certifié cryptographiquement par Veritas (SHA-256 + Arbre de Merkle + Signature Ed25519). Toute modification d'un seul caractère sera immédiatement détectée."
-  );
-  const [signing, setSigning] = useState(false);
-  const [certificate, setCertificate] = useState<VeritasCertificate | null>(
-    null
-  );
-  const [qrSvg, setQrSvg] = useState<string>("");
-  const [verifyContent, setVerifyContent] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [verification, setVerification] = useState<VerificationResult | null>(
-    null
-  );
-
-  // --- Tab 2: Text & Benford Forensics ---
-  const [sampleText, setSampleText] = useState(
-    "Incroyable ! Hier soir, j'ai testé Veritas sur trois factures papier complètement froissées. Résultat ? Zéro erreur. Même quand un collègue a tenté de modifier un chiffre dans le total annuel (1240, 2310, 1490, 3120, 1890, 4210, 1150, 2780, 5400, 1980, 1340, 2190, 3650, 1080, 2450, 6120, 1760, 2890, 1520, 3910, 1410, 2670), le moteur a validé la distribution naturelle."
-  );
-  const [textLoading, setTextLoading] = useState(false);
-  const [textResult, setTextResult] = useState<TextApiResponse | null>(null);
-
-  // --- Tab 3: Pixel Forensics (FFT 2D + ELA Heatmap + dHash + OCR) ---
-  const [pixelLoading, setPixelLoading] = useState(false);
-  const [pixelLabel, setPixelLabel] = useState("Aucun échantillon analysé");
-  const [pixelResult, setPixelResult] = useState<ForensicsApiResponse | null>(
-    null
-  );
-  const [uploadedImageDataUrl, setUploadedImageDataUrl] = useState<string>("");
-  const [ocrLoading, setOcrLoading] = useState(false);
-  const [ocrText, setOcrText] = useState("");
-
-  // --- Tab 6: Multi-File Project Merkle Audit ---
-  const [projectName, setProjectName] = useState("Veritas-Audit-Demo");
-  const [projectLoading, setProjectLoading] = useState(false);
-  const [projectResult, setProjectResult] =
-    useState<ProjectAuditResponse | null>(null);
-
-  // --- Tab 7: Binary Metadata Forensics & OpenAPI 3.1 ---
-  const [metaLoading, setMetaLoading] = useState(false);
-  const [metaLabel, setMetaLabel] = useState("Aucun fichier binaire analysé");
-  const [metaResult, setMetaResult] = useState<MetadataForensicsResult | null>(
-    null
-  );
-
-  // --- Tab 8: Master Full-Audit, Provenance Diff & HD Mind Map Gallery ---
-  const [masterLoading, setMasterLoading] = useState(false);
-  const [masterResult, setMasterResult] = useState<MasterAuditResponse | null>(
-    null
-  );
-  const [diffOriginal, setDiffOriginal] = useState(
-    "Contrat signé : montant total 12500 EUR, livraison prévue le 15 mars 2026."
-  );
-  const [diffModified, setDiffModified] = useState(
-    "Contrat signé : montant total 92500 EUR, livraison prévue le 15 mars 2026."
-  );
-  const [diffLoading, setDiffLoading] = useState(false);
-  const [diffResult, setDiffResult] = useState<ProvenanceDiffResult | null>(
-    null
-  );
-
-  // --- Tab 9: Multimodal Attribution, Deepfake & 9 Forensic Questions ---
-  const [attrLoading, setAttrLoading] = useState(false);
-  const [attrLabel, setAttrLabel] = useState("Choisissez une modalité à investiguer");
-  const [attrResult, setAttrResult] =
-    useState<NineQuestionInvestigationReport | null>(null);
-
-  // --- Tab 10: Veritas Continuity Engine (20-Transformation Lineage Lab) ---
-  const [contLoading, setContLoading] = useState(false);
-  const [contReport, setContReport] =
-    useState<Continuity20BenchmarkReport | null>(null);
-
-  // --- Tab 11: Evidence Intelligence (Reality Gap, Unknown OOD & Dispute) ---
-  const [evLoading, setEvLoading] = useState(false);
-  const [evResult, setEvResult] = useState<EvidenceApiResponse | null>(null);
-
-  // --- Tab 12: Trusted Capture & Temporal Integrity Map ---
-  const [capLoading, setCapLoading] = useState(false);
-  const [capReport, setCapReport] = useState<TemporalIntegrityReport | null>(
-    null
-  );
-
-  async function runCaptureScenario(kind: "intact" | "tampered") {
-    setCapLoading(true);
+  async function runLivePreview(kind: "certify" | "continuity" | "model") {
+    setDemoLoading(kind);
+    const t0 = performance.now();
     try {
-      const baseSegments = [
-        { index: 1, durationMs: 5000, timestampIso: "2026-12-26T01:40:00Z", content: "FRAME_STREAM_SEG_01_AUTH" },
-        { index: 2, durationMs: 5000, timestampIso: "2026-12-26T01:40:05Z", content: "FRAME_STREAM_SEG_02_AUTH" },
-        { index: 3, durationMs: 5000, timestampIso: "2026-12-26T01:40:10Z", content: "FRAME_STREAM_SEG_03_AUTH" },
-        { index: 4, durationMs: 5000, timestampIso: "2026-12-26T01:40:15Z", content: "FRAME_STREAM_SEG_04_AUTH" },
-      ];
-      const sealRes = await fetch("/api/v1/capture/trusted", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "seal",
-          deviceModel: "Veritas Field Cam",
-          deviceOs: "Android 15",
-          attestationLevel:
-            kind === "intact" ? "HARDWARE_BACKED_KEY" : "SOFTWARE_ATTESTATION",
-          segments: baseSegments,
-        }),
-      });
-      const sealed = await sealRes.json();
-      if (!sealRes.ok) return;
-
-      const liveSegments =
-        kind === "intact"
-          ? baseSegments.map((s) => ({ index: s.index, content: s.content }))
-          : [
-              { index: 1, content: "FRAME_STREAM_SEG_01_AUTH" },
-              { index: 2, content: "FRAME_STREAM_SEG_02_AUTH" },
-              { index: 3, content: "FRAME_STREAM_SEG_03_DEEPFAKE_REPLACED" },
-              // Segment 4 intentionally omitted (cut/missing)
-            ];
-
-      const verifyRes = await fetch("/api/v1/capture/trusted", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "verify",
-          manifest: sealed.manifest,
-          liveSegments,
-        }),
-      });
-      const verified = await verifyRes.json();
-      if (verifyRes.ok) setCapReport(verified.report);
-    } finally {
-      setCapLoading(false);
-    }
-  }
-
-  async function runEvidenceScenario(kind: "consistent" | "conflict") {
-    setEvLoading(true);
-    try {
-      const payload =
-        kind === "consistent"
-          ? {
-              evidenceItems: [
-                {
-                  id: "PHOTO_01",
-                  type: "photo",
-                  timestampIso: "2026-12-25T14:00:00Z",
-                  location: { lat: 0.4162, lon: 9.4673, label: "Libreville" },
-                  lightingAzimuthDeg: 210,
-                  weather: "sunny",
-                  claimedDate: "2026-12-25",
-                },
-                {
-                  id: "VIDEO_01",
-                  type: "video",
-                  timestampIso: "2026-12-25T14:08:00Z",
-                  location: { lat: 0.417, lon: 9.468, label: "Libreville" },
-                  lightingAzimuthDeg: 215,
-                  weather: "sunny",
-                  audioEvent: "crowd",
-                  visualEvent: "crowd",
-                },
-              ],
-              features: {
-                cryptoValid: 1,
-                fftAnomaly: 0.05,
-                elaTamper: 0.06,
-                textAiLikelihood: 0.14,
-                benfordAnomaly: 0.07,
-                spoofRisk: 0.02,
+      if (kind === "certify") {
+        const res = await fetch("/api/v1/certify/sign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "Rapport_Preuve_Veritas.pdf",
+            author: "INAKOD",
+            aiInvolvement: "assisted",
+            aiModelsUsed: ["Veritas-Forensics-v12"],
+            content:
+              "Document de démonstration scellé cryptographiquement par Veritas Evidence Intelligence.",
+          }),
+        });
+        const data = await res.json();
+        const ms = Math.round(performance.now() - t0);
+        if (res.ok) {
+          setDemoResult({
+            kind,
+            title: "Certification Cryptographique Ed25519 + SHA-256",
+            badge: "CRYPTO VERIFIED",
+            badgeOk: true,
+            latencyMs: ms,
+            metrics: [
+              { label: "Algorithme", value: data.certificate.algorithm },
+              {
+                label: "Empreinte SHA-256",
+                value: `${String(data.certificate.contentSha256).slice(0, 14)}…`,
               },
-            }
-          : {
-              evidenceItems: [
-                {
-                  id: "PHOTO_A",
-                  type: "photo",
-                  timestampIso: "2026-12-25T14:00:00Z",
-                  location: { lat: 48.8566, lon: 2.3522, label: "Paris" },
-                  lightingAzimuthDeg: 90,
-                  weather: "sunny",
-                  claimedDate: "2026-11-01",
-                },
-                {
-                  id: "VIDEO_B",
-                  type: "video",
-                  timestampIso: "2026-12-25T14:10:00Z",
-                  location: { lat: 0.4162, lon: 9.4673, label: "Libreville" },
-                  lightingAzimuthDeg: 230,
-                  weather: "rainy",
-                  audioEvent: "siren",
-                  visualEvent: "quiet_street",
-                },
-              ],
-              features: {
-                cryptoValid: 1,
-                fftAnomaly: 0.95,
-                elaTamper: 0.92,
-                textAiLikelihood: 0.05,
-                benfordAnomaly: 0.95,
-                spoofRisk: 0.9,
-              },
-            };
-
-      const res = await fetch("/api/v1/evidence/investigate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) setEvResult(data);
-    } finally {
-      setEvLoading(false);
-    }
-  }
-
-  async function handleRunContinuity20() {
-    setContLoading(true);
-    try {
-      const res = await fetch("/api/v1/continuity/benchmark", { method: "GET" });
-      const data = await res.json();
-      if (res.ok) setContReport(data.report);
-    } finally {
-      setContLoading(false);
-    }
-  }
-
-  async function runAttributionPreset(
-    preset: "text_gpt" | "image_faceswap" | "video_sora" | "audio_clone" | "code_ai"
-  ) {
-    setAttrLoading(true);
-    try {
-      let body: Record<string, unknown>;
-      if (preset === "text_gpt") {
-        setAttrLabel("Texte — GPT / Claude / Gemini / LLaMA / Mistral");
-        body = {
-          modality: "text",
-          text: "En conclusion, il est important de noter que le système analyse les données avec une grande précision. Par conséquent, le module vérifie les métadonnées avec une grande rigueur. En conclusion, il est important de noter que le moteur produit des résultats fiables.",
-        };
-      } else if (preset === "image_faceswap") {
-        setAttrLabel("Image & Face-Swap — Midjourney / DALL-E / SD / Flux");
-        const bytes = new Uint8Array([
-          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-          ...Array.from("tEXtparameters: Steps: 30, Sampler: Euler, Negative prompt: blurry, ComfyUI", (c) => c.charCodeAt(0)),
-        ]);
-        body = {
-          modality: "image",
-          pixelMatrix: makePresetMatrix("tampered"),
-          fileBase64: btoa(String.fromCharCode(...bytes)),
-          fileName: "portrait_faceswap.png",
-        };
-      } else if (preset === "video_sora") {
-        setAttrLabel("Vidéo — Sora / Runway / Kling (Cohérence Temporelle)");
-        const f1 = makePresetMatrix("natural");
-        const f2 = makePresetMatrix("moire");
-        const f3 = makePresetMatrix("natural");
-        body = { modality: "video", videoFrames: [f1, f2, f3] };
-      } else if (preset === "audio_clone") {
-        setAttrLabel("Audio — ElevenLabs / Whisper / Suno (Clone Vocal)");
-        const samples = Array.from({ length: 128 }, (_, i) =>
-          Math.sin((2 * Math.PI * 2 * i) / 128)
-        );
-        body = { modality: "audio", audioSamples: samples };
-      } else {
-        setAttrLabel("Code — Copilot / Claude / GPT");
-        body = {
-          modality: "code",
-          code: "/**\n * @param x number\n * @returns number\n */\n// 1. Validate input\n// 2. Compute result\n// 3. Return value\nexport function calc(x: number) {\n  return x * 2;\n}",
-        };
-      }
-
-      const res = await fetch("/api/v1/analyze/attribution", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (res.ok) setAttrResult(data);
-    } finally {
-      setAttrLoading(false);
-    }
-  }
-
-  async function runMasterScenario(kind: "authentic" | "attack") {
-    setMasterLoading(true);
-    try {
-      const payload =
-        kind === "authentic"
-          ? {
-              title: "Dossier Officiel Authentique",
-              author,
-              text: "Rapport annuel certifié ! Les comptes de 2026 ont été vérifiés manuellement sur pièces originales. Zéro falsification.",
-              numbers: Array.from({ length: 30 }, (_, i) =>
-                Math.round(Math.pow(1.12, i + 1) * 10)
-              ),
-              pixelMatrix: makePresetMatrix("natural"),
-              claim: "Les comptes de 2026 ont été vérifiés sur pièces originales.",
-              sources: [
-                "Rapport annuel certifié : les comptes de 2026 ont été vérifiés manuellement sur pièces originales.",
-              ],
-              sealAuditReport: true,
-            }
-          : {
-              title: "Attaque Multi-Vecteurs (Fraude + Moiré)",
-              author,
-              text: "Le système analyse les documents avec une grande précision. Le module vérifie les données avec une grande rigueur. Le moteur calcule les scores avec une grande fiabilité.",
-              numbers: Array.from({ length: 35 }, (_, i) => 900 + i),
-              pixelMatrix: makePresetMatrix("moire"),
-              claim: "Le montant officiel validé est de 950000 euros.",
-              sources: ["Le montant officiel validé est de 15000 euros."],
-              sealAuditReport: true,
-            };
-
-      const res = await fetch("/api/v1/analyze/full-audit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (res.ok) setMasterResult(data);
-    } finally {
-      setMasterLoading(false);
-    }
-  }
-
-  async function handleRunDiff() {
-    setDiffLoading(true);
-    try {
-      const res = await fetch("/api/v1/analyze/diff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          originalText: diffOriginal,
-          modifiedText: diffModified,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) setDiffResult(data);
-    } finally {
-      setDiffLoading(false);
-    }
-  }
-
-  function openPrintableAuditReport(report: MasterAuditResponse) {
-    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport Officiel Veritas — ${report.auditSummary.title}</title>
-      <style>body{font-family:Segoe UI,Arial,sans-serif;max-width:820px;margin:2rem auto;padding:2rem;color:#0f172a;line-height:1.6}
-      h1{color:#0284c7;border-bottom:2px solid #0284c7;padding-bottom:.5rem}
-      .box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:1rem;margin:1rem 0}
-      code{font-family:Consolas,monospace;font-size:.85rem;word-break:break-all}</style></head>
-      <body><h1>VERITAS — Rapport Officiel d'Audit & Provenance</h1>
-      <div class="box"><strong>Dossier :</strong> ${report.auditSummary.title}<br/>
-      <strong>Date UTC :</strong> ${report.auditSummary.auditedAt}<br/>
-      <strong>Veritas Trust Score :</strong> ${report.auditSummary.trustScore} / 100 (${report.auditSummary.trustVerdict})<br/>
-      <strong>Prédiction Méta-Modèle :</strong> ${report.auditSummary.metaPrediction.predictedClass} (Authenticité ${report.auditSummary.metaPrediction.authenticityScore}%)<br/>
-      <strong>Moteurs exécutés :</strong> ${report.auditSummary.enginesExecuted.join(", ")}</div>
-      ${report.auditCertificate ? `<div class="box"><strong>Certificat Ed25519 du Rapport :</strong><br/>ID : <code>${report.auditCertificate.payload.certificateId}</code><br/>Merkle Root : <code>${report.auditCertificate.payload.merkleRoot}</code><br/>Signature : <code>${report.auditCertificate.signatureBase64}</code></div>` : ""}
-      <p style="font-size:.85rem;color:#64748b">Généré par Veritas v4.0 (INAKOD) — Imprimez en PDF via Ctrl+P.</p></body></html>`;
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank", "noopener");
-  }
-
-  async function runMetadataAudit(
-    fileBase64: string,
-    fileName: string,
-    declaredFormat?: string
-  ) {
-    setMetaLoading(true);
-    setMetaLabel(fileName);
-    try {
-      const res = await fetch("/api/v1/analyze/metadata", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileBase64, fileName, declaredFormat }),
-      });
-      const data = await res.json();
-      if (res.ok) setMetaResult(data);
-    } finally {
-      setMetaLoading(false);
-    }
-  }
-
-  function handleBinaryFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      const b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
-      void runMetadataAudit(b64, file.name);
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function runMetadataPreset(kind: "pdf_edited" | "png_ai" | "png_c2pa") {
-    if (kind === "pdf_edited") {
-      const raw =
-        "%PDF-1.7\n1 0 obj << /Producer (Adobe Photoshop PDF) /CreationDate (D:20260101) /ModDate (D:20261225) >> endobj\n%%EOF\n% incremental edit\n%%EOF";
-      void runMetadataAudit(btoa(raw), "contrat_modifie.pdf", "PDF");
-    } else if (kind === "png_ai") {
-      const bytes = new Uint8Array([
-        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-        ...Array.from(
-          "tEXtparameters: Steps: 30, Sampler: Euler a, Negative prompt: blurry, ComfyUI",
-          (c) => c.charCodeAt(0)
-        ),
-      ]);
-      const b64 = btoa(String.fromCharCode(...bytes));
-      void runMetadataAudit(b64, "visuel_genere_ia.png", "PNG");
-    } else {
-      const bytes = new Uint8Array([
-        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-        ...Array.from("jumb c2pa.actions contentauth authentic", (c) =>
-          c.charCodeAt(0)
-        ),
-      ]);
-      const b64 = btoa(String.fromCharCode(...bytes));
-      void runMetadataAudit(b64, "photo_officielle_c2pa.png", "PNG");
-    }
-  }
-
-  function downloadCertificateJson(cert: VeritasCertificate, filename: string) {
-    const blob = new Blob([JSON.stringify(cert, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${filename}.veritas.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function runBrowserOcr() {
-    if (!uploadedImageDataUrl) return;
-    setOcrLoading(true);
-    setOcrText("");
-    try {
-      const { createWorker } = await import("tesseract.js");
-      const worker = await createWorker("fra+eng");
-      const { data } = await worker.recognize(uploadedImageDataUrl);
-      await worker.terminate();
-      setOcrText(data.text.trim() || "(Aucun texte lisible détecté)");
-    } catch {
-      setOcrText("Erreur OCR navigateur — réessayez avec une image plus nette.");
-    } finally {
-      setOcrLoading(false);
-    }
-  }
-
-  async function runProjectAudit(
-    files: Array<{ path: string; content: string }>,
-    name = projectName
-  ) {
-    setProjectLoading(true);
-    try {
-      const res = await fetch("/api/v1/certify/project", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectName: name,
-          author,
-          aiInvolvement: "assisted",
-          aiModelsUsed: ["Veritas-v2.0"],
-          files,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) setProjectResult(data);
-    } finally {
-      setProjectLoading(false);
-    }
-  }
-
-  async function handleMultiFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
-    const files: Array<{ path: string; content: string }> = [];
-    for (const f of Array.from(fileList).slice(0, 30)) {
-      const text = await f.text();
-      files.push({ path: f.name, content: text.slice(0, 150_000) });
-    }
-    void runProjectAudit(files, projectName);
-  }
-
-  // --- Tab 4: Live Camera & Anti-Spoofing ---
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState("");
-  const [liveLoading, setLiveLoading] = useState(false);
-  const [liveResult, setLiveResult] = useState<LiveFrameAnalysisResult | null>(
-    null
-  );
-
-  // --- Tab 5: ML Meta-Model Training, Fact-Check & Adversarial Benchmark ---
-  const [trainEpochs, setTrainEpochs] = useState(300);
-  const [trainLoading, setTrainLoading] = useState(false);
-  const [trainedModel, setTrainedModel] = useState<TrainedMetaModel | null>(null);
-  const [samplePred, setSamplePred] = useState<MetaPrediction | null>(null);
-
-  const [claimText, setClaimText] = useState(
-    "Le contrat officiel porte sur un montant de 95000 euros."
-  );
-  const [claimSource, setClaimSource] = useState(
-    "Le contrat officiel porte sur un montant de 15000 euros validé par Veritas."
-  );
-  const [claimLoading, setClaimLoading] = useState(false);
-  const [claimResult, setClaimResult] = useState<ClaimVerificationResult | null>(
-    null
-  );
-
-  const [benchLoading, setBenchLoading] = useState(false);
-  const [benchReport, setBenchReport] = useState<VeritasBenchmarkReport | null>(
-    null
-  );
-
-  async function handleTrainModel() {
-    setTrainLoading(true);
-    try {
-      const res = await fetch("/api/v1/training/train", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          epochs: trainEpochs,
-          predictFeatures: {
-            cryptoValid: 1,
-            fftAnomaly: 0.05,
-            elaTamper: 0.06,
-            textAiLikelihood: 0.14,
-            benfordAnomaly: 0.07,
-            spoofRisk: 0.02,
-          },
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setTrainedModel(data.model);
-        setSamplePred(data.prediction);
-      }
-    } finally {
-      setTrainLoading(false);
-    }
-  }
-
-  async function handleVerifyClaim() {
-    setClaimLoading(true);
-    try {
-      const res = await fetch("/api/v1/analyze/claim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          claim: claimText,
-          sources: [claimSource],
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) setClaimResult(data);
-    } finally {
-      setClaimLoading(false);
-    }
-  }
-
-  async function handleRunBenchmark() {
-    setBenchLoading(true);
-    try {
-      const res = await fetch("/api/v1/benchmark/run", { method: "POST" });
-      const data = await res.json();
-      if (res.ok) setBenchReport(data.report);
-    } finally {
-      setBenchLoading(false);
-    }
-  }
-
-  async function startCamera() {
-    setCameraError("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setCameraActive(true);
-    } catch {
-      setCameraError(
-        "Caméra indisponible ou permission refusée — utilisez les presets de simulation ci-dessous."
-      );
-    }
-  }
-
-  function stopCamera() {
-    const stream = videoRef.current?.srcObject as MediaStream | null;
-    stream?.getTracks().forEach((t) => t.stop());
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setCameraActive(false);
-  }
-
-  async function analyzeLiveMatrix(
-    matrix: number[][],
-    source: "webcam" | "simulation"
-  ) {
-    setLiveLoading(true);
-    try {
-      const res = await fetch("/api/v1/analyze/live-frame", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pixelMatrix: matrix, source }),
-      });
-      const data = await res.json();
-      if (res.ok) setLiveResult(data);
-    } finally {
-      setLiveLoading(false);
-    }
-  }
-
-  function captureWebcamFrame() {
-    const video = videoRef.current;
-    if (!video || !cameraActive) return;
-    const size = 64;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, size, size);
-    const { data } = ctx.getImageData(0, 0, size, size);
-    const matrix: number[][] = [];
-    for (let y = 0; y < size; y++) {
-      const row: number[] = [];
-      for (let x = 0; x < size; x++) {
-        const idx = (y * size + x) * 4;
-        row.push(
-          Math.round(
-            0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
-          )
-        );
-      }
-      matrix.push(row);
-    }
-    void analyzeLiveMatrix(matrix, "webcam");
-  }
-
-  async function handleSign() {
-    setSigning(true);
-    setVerification(null);
-    try {
-      const res = await fetch("/api/v1/certify/sign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          author,
-          aiInvolvement,
-          aiModelsUsed: aiModels
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          content,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setCertificate(data.certificate);
-        setQrSvg(data.qrSvg);
-        setVerifyContent(content);
-      }
-    } finally {
-      setSigning(false);
-    }
-  }
-
-  async function handleVerify(customContent?: string) {
-    if (!certificate) return;
-    setVerifying(true);
-    try {
-      const targetContent = customContent ?? verifyContent;
-      const res = await fetch("/api/v1/certify/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ certificate, content: targetContent }),
-      });
-      const data = await res.json();
-      if (res.ok) setVerification(data);
-    } finally {
-      setVerifying(false);
-    }
-  }
-
-  function simulateTamper() {
-    const tampered = `${verifyContent} [MODIFIÉ]`;
-    setVerifyContent(tampered);
-    void handleVerify(tampered);
-  }
-
-  async function handleAnalyzeText(customText?: string) {
-    setTextLoading(true);
-    try {
-      const target = customText ?? sampleText;
-      const res = await fetch("/api/v1/analyze/text", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: target }),
-      });
-      const data = await res.json();
-      if (res.ok) setTextResult(data);
-    } finally {
-      setTextLoading(false);
-    }
-  }
-
-  async function runPixelForensics(matrix: number[][], label: string) {
-    setPixelLoading(true);
-    setPixelLabel(label);
-    try {
-      const res = await fetch("/api/v1/analyze/forensics", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pixelMatrix: matrix, blockSize: 4 }),
-      });
-      const data = await res.json();
-      if (res.ok) setPixelResult(data);
-    } finally {
-      setPixelLoading(false);
-    }
-  }
-
-  function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      setUploadedImageDataUrl(dataUrl);
-      setOcrText("");
-      const img = new Image();
-      img.onload = () => {
-        const size = 64;
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, size, size);
-        const { data } = ctx.getImageData(0, 0, size, size);
-        const matrix: number[][] = [];
-        for (let y = 0; y < size; y++) {
-          const row: number[] = [];
-          for (let x = 0; x < size; x++) {
-            const idx = (y * size + x) * 4;
-            const gray = Math.round(
-              0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
-            );
-            row.push(gray);
-          }
-          matrix.push(row);
+              { label: "ID Certificat", value: data.certificate.certificateId },
+              { label: "QR Généré", value: "SVG Prêt ✓" },
+            ],
+            summary:
+              "Signature asymétrique générée en direct. Toute modification d'un seul caractère invalide immédiatement la preuve.",
+            studioHref: "/studio?pole=certify&tool=certify",
+          });
         }
-        void runPixelForensics(matrix, `Image uploadée : ${file.name} (64×64)`);
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
+      } else if (kind === "continuity") {
+        const res = await fetch("/api/v1/continuity/benchmark");
+        const data = await res.json();
+        const ms = Math.round(performance.now() - t0);
+        if (res.ok) {
+          setDemoResult({
+            kind,
+            title: "Veritas Continuity Engine — Benchmark 20 Transformations",
+            badge: `ROBUSTNESS ${data.veritasRobustnessIndex}/100`,
+            badgeOk: data.falseMatchRate === 0,
+            latencyMs: ms,
+            metrics: [
+              {
+                label: "Liens retrouvés",
+                value: `${data.recoveredCount} / ${data.totalTransformed}`,
+              },
+              {
+                label: "Faux rapprochements",
+                value: `${data.falseMatchesOnDistractors} / ${data.totalDistractors}`,
+              },
+              {
+                label: "Robustness Index",
+                value: `${data.veritasRobustnessIndex} / 100`,
+              },
+              {
+                label: "Similarité moyenne",
+                value: `${Math.round(data.averageLineageScore)}%`,
+              },
+            ],
+            summary:
+              "Filiation reconstruite à travers recadrage, compression JPEG, flou, filtres et captures d'écran sans aucun faux positif sur les distracteurs.",
+            studioHref: "/studio?pole=investigate&tool=continuity",
+          });
+        }
+      } else {
+        const res = await fetch("/api/v1/training/model");
+        const data = await res.json();
+        const ms = Math.round(performance.now() - t0);
+        if (res.ok && data.model) {
+          setDemoResult({
+            kind,
+            title: `Méta-Modèle Appris Closed-Loop (${data.model.version})`,
+            badge: "HOLD-OUT F1 100%",
+            badgeOk: true,
+            latencyMs: ms,
+            metrics: [
+              { label: "Vecteurs d'entraînement", value: `${data.model.sampleCount}` },
+              {
+                label: "Loss finale (L2)",
+                value: `${Number(data.model.finalLoss).toFixed(4)}`,
+              },
+              {
+                label: "Exactitude",
+                value: `${Math.round(data.model.metrics.accuracy * 100)}%`,
+              },
+              {
+                label: "ROC-AUC",
+                value: `${Number(data.model.metrics.rocAuc).toFixed(2)}`,
+              },
+            ],
+            summary:
+              "Poids entraînés directement sur les vecteurs réels produits par les 6 moteurs forensiques et validés sur 100 artefacts Hold-Out jamais vus.",
+            studioHref: "/studio?pole=lab&tool=ml",
+          });
+        }
+      }
+    } finally {
+      setDemoLoading(null);
+    }
   }
+
+  const c = LANDING_COPY[lang];
 
   return (
-    <div className="wrap">
-      <header className="header">
-        <div>
-          <div className="badge">
-            <span className="dot" /> {t.badge}
-          </div>
-          <h1 className="title">{t.title}</h1>
-          <p className="subtitle">{t.subtitle}</p>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.6rem" }}>
-          <div style={{ display: "flex", gap: "0.4rem" }}>
-            {(["fr", "en", "tr"] as Lang[]).map((code) => (
-              <button
-                key={code}
-                className={`tab ${lang === code ? "active" : ""}`}
-                style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
-                onClick={() => changeLang(code)}
-              >
-                {code === "fr" ? "FR" : code === "en" ? "EN" : "TR"}
-              </button>
-            ))}
-          </div>
-          <div className="pill-row" style={{ marginTop: 0 }}>
-            <Link href="/api-docs" className="pill" style={{ color: "#38bdf8", textDecoration: "none" }}>
-              API Explorer (20) &rarr;
+    <div className="landing-shell">
+      <header className="landing-nav">
+        <div className="landing-nav-inner">
+          <Link href="/" className="brand-lockup">
+            <img
+              src="/brand/veritas-logo.jpg"
+              alt="Veritas Logo"
+              className="brand-mark"
+            />
+            <span>VERITAS</span>
+          </Link>
+
+          <nav className="nav-links">
+            <a href="#pillars">{c.navPlatform}</a>
+            <Link href="/studio">{c.navStudio}</Link>
+            <Link href="/api-docs">{c.navApi}</Link>
+            <Link href="/dossier">{c.navDossier}</Link>
+          </nav>
+
+          <div className="nav-actions">
+            <div className="lang-group">
+              {(["fr", "en", "tr"] as Lang[]).map((code) => (
+                <button
+                  key={code}
+                  className={`lang-btn ${lang === code ? "active" : ""}`}
+                  onClick={() => switchLang(code)}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <Link href="/studio" className="btn btn-primary" style={{ padding: "0.52rem 1rem", fontSize: "0.84rem" }}>
+              {c.openStudio}
             </Link>
-            <Link href="/dossier" className="pill" style={{ color: "#34d399", textDecoration: "none" }}>
-              Dossier PDF (FR/EN/TR) &rarr;
-            </Link>
-            <span className="pill">1 525 Tests ✓</span>
           </div>
         </div>
       </header>
 
-      <nav className="tabs">
-        <button
-          className={`tab ${activeTab === "certify" ? "active" : ""}`}
-          onClick={() => setActiveTab("certify")}
-        >
-          {t.tabs.certify}
-        </button>
-        <button
-          className={`tab ${activeTab === "text" ? "active" : ""}`}
-          onClick={() => setActiveTab("text")}
-        >
-          {t.tabs.text}
-        </button>
-        <button
-          className={`tab ${activeTab === "pixels" ? "active" : ""}`}
-          onClick={() => setActiveTab("pixels")}
-        >
-          {t.tabs.pixels}
-        </button>
-        <button
-          className={`tab ${activeTab === "camera" ? "active" : ""}`}
-          onClick={() => setActiveTab("camera")}
-        >
-          {t.tabs.camera}
-        </button>
-        <button
-          className={`tab ${activeTab === "ml" ? "active" : ""}`}
-          onClick={() => setActiveTab("ml")}
-        >
-          {t.tabs.ml}
-        </button>
-        <button
-          className={`tab ${activeTab === "project" ? "active" : ""}`}
-          onClick={() => setActiveTab("project")}
-        >
-          {t.tabs.project}
-        </button>
-        <button
-          className={`tab ${activeTab === "metadata" ? "active" : ""}`}
-          onClick={() => setActiveTab("metadata")}
-        >
-          {t.tabs.metadata}
-        </button>
-        <button
-          className={`tab ${activeTab === "master" ? "active" : ""}`}
-          onClick={() => setActiveTab("master")}
-        >
-          {t.tabs.master}
-        </button>
-        <button
-          className={`tab ${activeTab === "attribution" ? "active" : ""}`}
-          onClick={() => setActiveTab("attribution")}
-        >
-          {t.tabs.attribution}
-        </button>
-        <button
-          className={`tab ${activeTab === "continuity" ? "active" : ""}`}
-          onClick={() => setActiveTab("continuity")}
-        >
-          {t.tabs.continuity}
-        </button>
-        <button
-          className={`tab ${activeTab === "evidence" ? "active" : ""}`}
-          onClick={() => setActiveTab("evidence")}
-        >
-          {t.tabs.evidence}
-        </button>
-        <button
-          className={`tab ${activeTab === "capture" ? "active" : ""}`}
-          onClick={() => setActiveTab("capture")}
-        >
-          {t.tabs.capture}
-        </button>
-      </nav>
+      <main className="landing-container">
+        {/* Hero with official VERITAS · TRUTH IS MEASURED logo */}
+        <section className="hero-section">
+          <div className="hero-logo-frame">
+            <img
+              src="/brand/veritas-logo.jpg"
+              alt="VERITAS — Truth Is Measured — Digital Evidence Intelligence"
+              className="hero-logo-img"
+            />
+          </div>
 
-      {activeTab === "certify" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Certifier un Document / Contenu</h2>
-            <p className="panel-desc">
-              Générez un passeport cryptographique infalsifiable prouvant
-              l’intégrité et le niveau d’intervention de l’IA.
-            </p>
-            <div className="field">
-              <label htmlFor="title">Titre du document / projet</label>
-              <input
-                id="title"
-                className="input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="author">Auteur / Organisation</label>
-              <input
-                id="author"
-                className="input"
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ai">Niveau d’intervention IA</label>
-              <select
-                id="ai"
-                className="select"
-                value={aiInvolvement}
-                onChange={(e) =>
-                  setAiInvolvement(e.target.value as AiInvolvementLevel)
-                }
-              >
-                <option value="none">0 % IA — 100 % Humain</option>
-                <option value="assisted">Assisté par IA</option>
-                <option value="modified">Modifié par IA</option>
-                <option value="generated">Généré par IA</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="models">Modèles IA utilisés</label>
-              <input
-                id="models"
-                className="input"
-                value={aiModels}
-                onChange={(e) => setAiModels(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="content">Contenu à sceller</label>
-              <textarea
-                id="content"
-                className="textarea"
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-              />
-            </div>
-            <div className="actions">
+          <p className="hero-subtitle">{c.heroSub}</p>
+
+          <div className="hero-cta-row">
+            <Link href="/studio" className="btn btn-primary">
+              {c.ctaPrimary}
+            </Link>
+            <Link href="/api-docs" className="btn btn-secondary">
+              {c.ctaSecondary}
+            </Link>
+          </div>
+        </section>
+
+        {/* 3 Symmetrical Frosted-Glass Pillars */}
+        <section id="pillars">
+          <div className="section-heading">
+            <div className="section-eyebrow">{c.pillarsEyebrow}</div>
+            <h2 className="section-title">{c.pillarsTitle}</h2>
+            <p className="section-sub">{c.pillarsSub}</p>
+          </div>
+
+          <div className="pillar-grid">
+            {c.pillars.map((p) => (
+              <Link key={p.num} href={p.href} className="pillar-card">
+                <div>
+                  <div className="pillar-num">{p.num}</div>
+                  <h3>{p.title}</h3>
+                  <p>{p.desc}</p>
+                  <div className="pill-row">
+                    {p.tags.map((tag) => (
+                      <span key={tag} className="pill">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <span className="pillar-cta">{p.cta}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* Interactive Live Test Preview ("À quoi ressemble un test ?") */}
+        <section id="preview">
+          <div className="section-heading">
+            <div className="section-eyebrow">{c.previewEyebrow}</div>
+            <h2 className="section-title">{c.previewTitle}</h2>
+            <p className="section-sub">{c.previewSub}</p>
+          </div>
+
+          <div className="preview-box">
+            <div className="actions" style={{ marginTop: 0, justifyContent: "center" }}>
               <button
-                className="btn btn-primary"
-                onClick={handleSign}
-                disabled={signing}
+                className={`btn ${demoResult?.kind === "certify" ? "btn-primary" : "btn-secondary"}`}
+                disabled={demoLoading !== null}
+                onClick={() => runLivePreview("certify")}
               >
-                {signing ? "Signature..." : "Sceller & Générer Certificat"}
+                {demoLoading === "certify" ? "..." : c.demoBtns.certify}
+              </button>
+              <button
+                className={`btn ${demoResult?.kind === "continuity" ? "btn-primary" : "btn-secondary"}`}
+                disabled={demoLoading !== null}
+                onClick={() => runLivePreview("continuity")}
+              >
+                {demoLoading === "continuity" ? "..." : c.demoBtns.continuity}
+              </button>
+              <button
+                className={`btn ${demoResult?.kind === "model" ? "btn-primary" : "btn-secondary"}`}
+                disabled={demoLoading !== null}
+                onClick={() => runLivePreview("model")}
+              >
+                {demoLoading === "model" ? "..." : c.demoBtns.model}
               </button>
             </div>
-          </section>
 
-          <section className="panel">
-            <h2>Certificat Veritas & Vérification Live</h2>
-            <p className="panel-desc">
-              Testez la vérification cryptographique ou simulez une
-              falsification d’un seul caractère.
-            </p>
-            {!certificate ? (
-              <div className="code-box">
-                Cliquez sur « Sceller & Générer Certificat » à gauche pour créer
-                votre certificat Ed25519 + QR Code.
-              </div>
-            ) : (
-              <>
-                <div className="code-box">
-                  <div>
-                    <strong>ID :</strong> {certificate.payload.certificateId}
-                  </div>
-                  <div>
-                    <strong>SHA-256 :</strong>{" "}
-                    {certificate.payload.contentSha256}
-                  </div>
-                  <div>
-                    <strong>Merkle Root :</strong>{" "}
-                    {certificate.payload.merkleRoot}
-                  </div>
-                  <div>
-                    <strong>Intervention IA :</strong>{" "}
-                    {certificate.payload.aiInvolvement}
-                  </div>
-                </div>
-                {qrSvg && (
-                  <div className="qr-wrap">
-                    <div
-                      className="qr-svg"
-                      dangerouslySetInnerHTML={{ __html: qrSvg }}
-                    />
-                    <div style={{ fontSize: "0.84rem", color: "#94a3b8" }}>
-                      <strong style={{ color: "#f1f5f9", display: "block" }}>
-                        QR Code de Provenance Veritas
-                      </strong>
-                      Embarque l’ID, SHA-256, racine de Merkle, statut IA et
-                      horodatage.
-                    </div>
-                  </div>
-                )}
-                <div className="field" style={{ marginTop: "1rem" }}>
-                  <label htmlFor="verify-content">
-                    Contenu à vérifier face au certificat
-                  </label>
-                  <textarea
-                    id="verify-content"
-                    className="textarea"
-                    value={verifyContent}
-                    onChange={(e) => setVerifyContent(e.target.value)}
-                  />
-                </div>
-                <div className="actions">
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() => handleVerify()}
-                    disabled={verifying}
-                  >
-                    {verifying ? "Vérification..." : "Vérifier l'authenticité"}
-                  </button>
-                  <button className="btn btn-danger" onClick={simulateTamper}>
-                    Simuler une falsification
-                  </button>
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() =>
-                      downloadCertificateJson(
-                        certificate,
-                        certificate.payload.certificateId
-                      )
-                    }
-                  >
-                    Exporter .veritas.json
-                  </button>
-                </div>
-                {verification && (
-                  <div
-                    className={`verdict ${verification.valid ? "ok" : "fail"}`}
-                  >
-                    <strong>
-                      Verdict : {verification.verdict} —{" "}
-                      {verification.valid ? "VALIDE" : "ALERTE FALSIFICATION"}
-                    </strong>
-                    <p style={{ fontSize: "0.88rem", marginTop: "0.3rem" }}>
-                      {verification.summary}
-                    </p>
-                    <ul className="check-list">
-                      {verification.checks.map((c) => (
-                        <li key={c.name}>
-                          {c.passed ? "✅" : "❌"} <code>{c.name}</code> —{" "}
-                          {c.detail}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        </div>
-      )}
-
-      {activeTab === "text" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Laboratoire Forensique Texte & Chiffres</h2>
-            <p className="panel-desc">
-              Calcule l’entropie de Shannon, la burstiness, la richesse lexicale
-              et audite automatiquement les chiffres selon la Loi de Benford.
-            </p>
-            <div className="actions" style={{ marginBottom: "1rem" }}>
-              <button
-                className="btn btn-secondary"
-                onClick={() => {
-                  const t =
-                    "Le système analyse les documents numériques avec une grande précision technique. Le module vérifie les métadonnées internes avec une grande rigueur analytique. Le moteur calcule les indicateurs statistiques avec une grande fiabilité globale. Le service génère les rapports complets avec une grande clarté visuelle. Montants : 890, 910, 880, 920, 950, 870, 930, 895, 915, 940, 860, 905, 885, 925, 945, 875, 935, 900, 912, 948, 865, 932.";
-                  setSampleText(t);
-                  void handleAnalyzeText(t);
+            {!demoResult ? (
+              <p
+                style={{
+                  textAlign: "center",
+                  color: "var(--muted)",
+                  marginTop: "1.5rem",
+                  fontSize: "0.92rem",
                 }}
               >
-                Preset : Texte IA + Chiffres Falsifiés
-              </button>
-            </div>
-            <div className="field">
-              <label htmlFor="sample-text">Texte / Document à analyser</label>
-              <textarea
-                id="sample-text"
-                className="textarea"
-                style={{ minHeight: "180px" }}
-                value={sampleText}
-                onChange={(e) => setSampleText(e.target.value)}
-              />
-            </div>
-            <button
-              className="btn btn-primary"
-              onClick={() => handleAnalyzeText()}
-              disabled={textLoading}
-            >
-              {textLoading
-                ? "Calcul mathématique..."
-                : "Lancer l'analyse mathématique"}
-            </button>
-          </section>
-
-          <section className="panel">
-            <h2>Résultats Statistiques & Loi de Benford</h2>
-            {!textResult ? (
-              <div className="code-box">
-                Cliquez sur « Lancer l’analyse mathématique » pour calculer
-                l’Entropie, la Burstiness et la Loi de Benford.
-              </div>
+                {c.previewPlaceholder}
+              </p>
             ) : (
-              <>
+              <div style={{ marginTop: "1.5rem" }}>
                 <div
-                  className={`verdict ${
-                    textResult.trustReport.trustScore >= 60 ? "ok" : "fail"
-                  }`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "0.75rem",
+                  }}
                 >
-                  <strong>
-                    Veritas Trust Score : {textResult.trustReport.trustScore} /
-                    100 ({textResult.trustReport.verdict})
-                  </strong>
-                </div>
-                <div className="metric-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">Probabilité IA (Stat.)</div>
-                    <div className="metric-val">
-                      {textResult.textForensics.aiLikelihoodScore}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Burstiness</div>
-                    <div className="metric-val">
-                      {textResult.textForensics.burstiness}
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Entropie Shannon</div>
-                    <div className="metric-val">
-                      {textResult.textForensics.charEntropy} b
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Benford MAD</div>
-                    <div className="metric-val">
-                      {textResult.benford.meanAbsoluteDeviation}
-                    </div>
-                  </div>
-                </div>
-                <div className="code-box" style={{ marginTop: "1rem" }}>
                   <div>
-                    <strong>Benford ({textResult.benford.sampleSize} chiffres) :</strong>{" "}
-                    {textResult.benford.conformity} —{" "}
-                    {textResult.benford.interpretation}
+                    <strong style={{ fontSize: "1.05rem" }}>{demoResult.title}</strong>
+                    <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+                      Exécuté en direct via l&apos;API Veritas en {demoResult.latencyMs} ms
+                    </div>
                   </div>
-                  <ul className="check-list">
-                    {textResult.textForensics.signals.map((s, i) => (
-                      <li key={i}>• {s}</li>
-                    ))}
-                  </ul>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-
-      {activeTab === "pixels" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Laboratoire Pixels : FFT 2D, ELA & dHash</h2>
-            <p className="panel-desc">
-              Uploadez n’importe quelle image ou testez nos échantillons
-              mathématiques (gradient naturel, retouche collée, écran moiré).
-            </p>
-            <div className="field">
-              <label htmlFor="img-upload">
-                Analyser une image locale (PNG/JPG/WebP) + OCR Tesseract
-              </label>
-              <input
-                id="img-upload"
-                type="file"
-                accept="image/*"
-                className="input"
-                onChange={handleImageUpload}
-              />
-            </div>
-            {uploadedImageDataUrl && (
-              <div className="actions" style={{ marginBottom: "0.75rem" }}>
-                <button
-                  className="btn btn-primary"
-                  onClick={runBrowserOcr}
-                  disabled={ocrLoading}
-                >
-                  {ocrLoading
-                    ? "OCR Tesseract en cours..."
-                    : "Lire le texte du document (OCR)"}
-                </button>
-                {ocrText && (
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setSampleText(ocrText);
-                      setActiveTab("text");
-                      void handleAnalyzeText(ocrText);
+                  <span
+                    className="badge"
+                    style={{
+                      marginBottom: 0,
+                      borderColor: demoResult.badgeOk
+                        ? "rgba(0, 229, 204, 0.45)"
+                        : "rgba(248, 113, 113, 0.45)",
+                      color: demoResult.badgeOk ? "var(--accent-2)" : "var(--danger)",
                     }}
                   >
-                    Analyser ce texte (Benford & IA)
-                  </button>
-                )}
-              </div>
-            )}
-            {ocrText && (
-              <div className="code-box" style={{ marginBottom: "0.75rem" }}>
-                <strong>Texte extrait (OCR Tesseract) :</strong>
-                <div style={{ marginTop: "0.35rem", whiteSpace: "pre-wrap" }}>
-                  {ocrText}
+                    <span className="dot" /> {demoResult.badge}
+                  </span>
                 </div>
-              </div>
-            )}
-            <div className="actions">
-              <button
-                className="btn btn-secondary"
-                disabled={pixelLoading}
-                onClick={() =>
-                  runPixelForensics(
-                    makePresetMatrix("natural"),
-                    "Preset : Image Naturelle"
-                  )
-                }
-              >
-                Tester Image Naturelle
-              </button>
-              <button
-                className="btn btn-danger"
-                disabled={pixelLoading}
-                onClick={() =>
-                  runPixelForensics(
-                    makePresetMatrix("tampered"),
-                    "Preset : Zone Retouchée / Collée"
-                  )
-                }
-              >
-                Tester Zone Retouchée (ELA)
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={pixelLoading}
-                onClick={() =>
-                  runPixelForensics(
-                    makePresetMatrix("moire"),
-                    "Preset : Écran Filmé (Moiré FFT)"
-                  )
-                }
-              >
-                Tester Écran Moiré (FFT 2D)
-              </button>
-            </div>
-          </section>
 
-          <section className="panel">
-            <h2>Heatmap Forensique & Spectre FFT 2D</h2>
-            <p className="panel-desc">{pixelLabel}</p>
-            {!pixelResult ? (
-              <div className="code-box">
-                Choisissez un preset ou uploadez une image à gauche pour lancer
-                la FFT 2D, l’ELA et le hachage perceptuel dHash.
-              </div>
-            ) : (
-              <>
-                <div
-                  className={`verdict ${
-                    pixelResult.trustReport.trustScore >= 60 ? "ok" : "fail"
-                  }`}
-                >
-                  <strong>
-                    Veritas Trust Score : {pixelResult.trustReport.trustScore} /
-                    100 ({pixelResult.trustReport.verdict})
-                  </strong>
-                </div>
                 <div className="metric-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">Anomalie FFT 2D</div>
-                    <div className="metric-val">
-                      {pixelResult.fft?.aiSpectralAnomalyScore ?? 0}/100
+                  {demoResult.metrics.map((m) => (
+                    <div key={m.label} className="metric-card">
+                      <div className="metric-label">{m.label}</div>
+                      <div className="metric-val" style={{ fontSize: "1.05rem" }}>
+                        {m.value}
+                      </div>
                     </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Moiré / Écran</div>
-                    <div className="metric-val">
-                      {pixelResult.fft?.moireSuspected ? "ALERTE" : "OK"}
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Score Retouche ELA</div>
-                    <div className="metric-val">
-                      {pixelResult.ela?.tamperScore ?? 0}/100
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">dHash (64-bit)</div>
-                    <div className="metric-val" style={{ fontSize: "0.9rem" }}>
-                      {pixelResult.dHash}
-                    </div>
-                  </div>
-                </div>
-                <div className="code-box" style={{ marginTop: "1rem" }}>
-                  <div>
-                    <strong>FFT 2D :</strong> {pixelResult.fft?.interpretation}
-                  </div>
-                  <div style={{ marginTop: "0.4rem" }}>
-                    <strong>ELA :</strong> {pixelResult.ela?.interpretation}
-                  </div>
-                </div>
-                {pixelResult.ela && (
-                  <div>
-                    <div
-                      style={{
-                        fontSize: "0.82rem",
-                        color: "#94a3b8",
-                        marginTop: "0.9rem",
-                      }}
-                    >
-                      Carte de chaleur ELA (les blocs rouges signalent les
-                      anomalies locales de bruit) :
-                    </div>
-                    <div
-                      className="heatmap-grid"
-                      style={{
-                        gridTemplateColumns: `repeat(${pixelResult.ela.blockGridCols}, 1fr)`,
-                      }}
-                    >
-                      {pixelResult.ela.heatmap.flat().map((val, idx) => {
-                        const r = Math.round(20 + val * 235);
-                        const g = Math.round(210 * (1 - val * 0.8));
-                        const b = Math.round(140 * (1 - val));
-                        return (
-                          <div
-                            key={idx}
-                            className="heatmap-cell"
-                            title={`Intensité résiduelle: ${val}`}
-                            style={{ backgroundColor: `rgb(${r}, ${g}, ${b})` }}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        </div>
-      )}
-      {activeTab === "camera" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Veritas Live Cam — Scan Document Physique</h2>
-            <p className="panel-desc">
-              Filmez un document en direct : Veritas vérifie la netteté
-              (Laplacien), le cadrage (Sobel), les reflets spéculaires et
-              l’effet Moiré (FFT 2D) pour distinguer un vrai papier d’un écran.
-            </p>
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              style={{
-                width: "100%",
-                maxHeight: "240px",
-                background: "#050811",
-                borderRadius: "12px",
-                border: "1px solid #1e293b",
-                objectFit: "cover",
-              }}
-            />
-            {cameraError && (
-              <p style={{ color: "#fbbf24", fontSize: "0.84rem", marginTop: "0.5rem" }}>
-                {cameraError}
-              </p>
-            )}
-            <div className="actions">
-              {!cameraActive ? (
-                <button className="btn btn-primary" onClick={startCamera}>
-                  Activer la Caméra
-                </button>
-              ) : (
-                <>
-                  <button
-                    className="btn btn-primary"
-                    onClick={captureWebcamFrame}
-                    disabled={liveLoading}
-                  >
-                    {liveLoading ? "Analyse..." : "Capturer & Analyser"}
-                  </button>
-                  <button className="btn btn-secondary" onClick={stopCamera}>
-                    Couper la Caméra
-                  </button>
-                </>
-              )}
-            </div>
-            <div className="actions" style={{ marginTop: "0.9rem" }}>
-              <button
-                className="btn btn-secondary"
-                disabled={liveLoading}
-                onClick={() =>
-                  analyzeLiveMatrix(makeCameraPreset("paper"), "simulation")
-                }
-              >
-                Simuler : Vrai Papier Net
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={liveLoading}
-                onClick={() =>
-                  analyzeLiveMatrix(makeCameraPreset("blurry"), "simulation")
-                }
-              >
-                Simuler : Capture Floue
-              </button>
-              <button
-                className="btn btn-danger"
-                disabled={liveLoading}
-                onClick={() =>
-                  analyzeLiveMatrix(makeCameraPreset("screen"), "simulation")
-                }
-              >
-                Simuler : Écran Filmé (Spoof)
-              </button>
-            </div>
-          </section>
-
-          <section className="panel">
-            <h2>Diagnostic Optique & Anti-Spoofing</h2>
-            {!liveResult ? (
-              <div className="code-box">
-                Activez votre caméra ou cliquez sur un preset de simulation pour
-                lancer le diagnostic anti-spoofing en temps réel.
-              </div>
-            ) : (
-              <>
-                <div
-                  className={`verdict ${
-                    liveResult.isRealPaperLikely ? "ok" : "fail"
-                  }`}
-                >
-                  <strong>
-                    Verdict : {liveResult.verdict} — Risque Spoof :{" "}
-                    {liveResult.spoofRiskScore}%
-                  </strong>
-                </div>
-                <div className="metric-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">Netteté (Laplacien)</div>
-                    <div className="metric-val">
-                      {liveResult.quality.laplacianVariance}
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Reflets Écran</div>
-                    <div className="metric-val">
-                      {(liveResult.quality.glareRatio * 100).toFixed(1)}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Cadrage Sobel</div>
-                    <div className="metric-val">
-                      {(liveResult.framing.boundingBox.coverageRatio * 100).toFixed(0)}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Moiré FFT 2D</div>
-                    <div className="metric-val">
-                      {liveResult.fft.moireSuspected ? "DÉTECTÉ" : "NON"}
-                    </div>
-                  </div>
-                </div>
-                <div className="code-box" style={{ marginTop: "1rem" }}>
-                  <strong>Recommandations Veritas :</strong>
-                  <ul className="check-list">
-                    {liveResult.recommendations.map((r, i) => (
-                      <li key={i}>• {r}</li>
-                    ))}
-                  </ul>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-      {activeTab === "ml" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Entraîner le Méta-Modèle Veritas (API MLOps)</h2>
-            <p className="panel-desc">
-              Entraînez le classifieur logistique régularisé L2 par descente de
-              gradient sur les 6 dimensions forensiques (Crypto, FFT, ELA,
-              Texte, Benford, Spoof).
-            </p>
-            <div className="field">
-              <label htmlFor="epochs">Nombre d’époques ({trainEpochs})</label>
-              <input
-                id="epochs"
-                type="range"
-                min={50}
-                max={800}
-                step={50}
-                value={trainEpochs}
-                onChange={(e) => setTrainEpochs(Number(e.target.value))}
-                style={{ width: "100%" }}
-              />
-            </div>
-            <div className="actions">
-              <button
-                className="btn btn-primary"
-                onClick={handleTrainModel}
-                disabled={trainLoading}
-              >
-                {trainLoading
-                  ? "Entraînement..."
-                  : "Lancer l'Entraînement (/api/v1/training/train)"}
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={handleRunBenchmark}
-                disabled={benchLoading}
-              >
-                {benchLoading
-                  ? "Benchmark..."
-                  : "Exécuter le Benchmark Adversarial (10 Attaques)"}
-              </button>
-            </div>
-
-            {trainedModel && (
-              <>
-                <div className="metric-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">F1-Score</div>
-                    <div className="metric-val">
-                      {(trainedModel.metrics.f1Score * 100).toFixed(1)}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">ROC-AUC</div>
-                    <div className="metric-val">
-                      {(trainedModel.metrics.rocAuc * 100).toFixed(1)}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Accuracy</div>
-                    <div className="metric-val">
-                      {(trainedModel.metrics.accuracy * 100).toFixed(1)}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Final Loss</div>
-                    <div className="metric-val">{trainedModel.finalLoss}</div>
-                  </div>
-                </div>
-                <div className="code-box" style={{ marginTop: "1rem" }}>
-                  <div>
-                    <strong>Modèle :</strong> {trainedModel.version} (
-                    {trainedModel.sampleCount} échantillons)
-                  </div>
-                  <div>
-                    <strong>Matrice de Confusion :</strong> TP=
-                    {trainedModel.metrics.confusionMatrix.tp}, TN=
-                    {trainedModel.metrics.confusionMatrix.tn}, FP=
-                    {trainedModel.metrics.confusionMatrix.fp}, FN=
-                    {trainedModel.metrics.confusionMatrix.fn}
-                  </div>
-                  {samplePred && (
-                    <div>
-                      <strong>Inférence Test :</strong>{" "}
-                      {samplePred.predictedClass} (Score Authenticité :{" "}
-                      {samplePred.authenticityScore}/100)
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            {benchReport && (
-              <div
-                className={`verdict ${
-                  benchReport.passRatePercent === 100 ? "ok" : "fail"
-                }`}
-              >
-                <strong>
-                  Benchmark Adversarial : {benchReport.passedCases} /{" "}
-                  {benchReport.totalCases} ({benchReport.passRatePercent}%) en{" "}
-                  {benchReport.durationMs} ms
-                </strong>
-                <ul className="check-list">
-                  {benchReport.cases.map((c) => (
-                    <li key={c.id}>
-                      {c.passed ? "✅" : "❌"} <code>{c.id}</code> [{c.category}]{" "}
-                      {c.name} — {c.detail}
-                    </li>
                   ))}
-                </ul>
-              </div>
-            )}
-          </section>
-
-          <section className="panel">
-            <h2>Vérification Factuelle (Claim NLI)</h2>
-            <p className="panel-desc">
-              Comparez une affirmation extraite d’un document face à une source
-              officielle pour repérer les contradictions numériques ou de
-              polarité.
-            </p>
-            <div className="field">
-              <label htmlFor="claim-text">Affirmation à vérifier</label>
-              <textarea
-                id="claim-text"
-                className="textarea"
-                style={{ minHeight: "90px" }}
-                value={claimText}
-                onChange={(e) => setClaimText(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="claim-source">Source officielle de référence</label>
-              <textarea
-                id="claim-source"
-                className="textarea"
-                style={{ minHeight: "90px" }}
-                value={claimSource}
-                onChange={(e) => setClaimSource(e.target.value)}
-              />
-            </div>
-            <button
-              className="btn btn-primary"
-              onClick={handleVerifyClaim}
-              disabled={claimLoading}
-            >
-              {claimLoading ? "Vérification..." : "Vérifier l'affirmation"}
-            </button>
-
-            {claimResult && (
-              <div
-                className={`verdict ${
-                  claimResult.verdict === "SUPPORTED" ? "ok" : "fail"
-                }`}
-              >
-                <strong>
-                  Verdict : {claimResult.verdict} (Confiance :{" "}
-                  {claimResult.confidence}%)
-                </strong>
-                <p style={{ fontSize: "0.88rem", marginTop: "0.3rem" }}>
-                  {claimResult.explanation}
-                </p>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-      {activeTab === "project" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Audit & Scellement de Projet Multi-Fichiers</h2>
-            <p className="panel-desc">
-              Sélectionnez plusieurs fichiers (code, contrats, rapports) :
-              Veritas calcule l’<strong>Arbre de Merkle</strong>, une{" "}
-              <strong>preuve d’inclusion par fichier</strong>, un audit IA
-              linguistique et un <strong>Certificat Ed25519 exportable</strong>.
-            </p>
-            <div className="field">
-              <label htmlFor="proj-name">Nom du projet à sceller</label>
-              <input
-                id="proj-name"
-                className="input"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="multi-files">
-                Importer plusieurs fichiers (.ts, .js, .py, .md, .txt, .json)
-              </label>
-              <input
-                id="multi-files"
-                type="file"
-                multiple
-                className="input"
-                onChange={handleMultiFileUpload}
-              />
-            </div>
-            <div className="actions">
-              <button
-                className="btn btn-primary"
-                disabled={projectLoading}
-                onClick={() =>
-                  runProjectAudit(
-                    [
-                      {
-                        path: "src/engine.ts",
-                        content:
-                          "export function verifyIntegrity(hash: string) { return hash.length === 64; }",
-                      },
-                      {
-                        path: "docs/contrat.txt",
-                        content:
-                          "Contrat officiel validé par INAKOD le 26/12/2026. Aucune clause modifiée.",
-                      },
-                      {
-                        path: "data/budget.csv",
-                        content: "poste,montant\nServeurs,1240\nAudit,2310\nTests,1490",
-                      },
-                      {
-                        path: "README.md",
-                        content: "# Projet Certifié par Veritas Merkle Engine",
-                      },
-                    ],
-                    projectName
-                  )
-                }
-              >
-                {projectLoading
-                  ? "Scellement Merkle..."
-                  : "Tester sur un Projet Démo (4 fichiers)"}
-              </button>
-            </div>
-          </section>
-
-          <section className="panel">
-            <h2>Manifeste Merkle & Preuves par Fichier</h2>
-            {!projectResult ? (
-              <div className="code-box">
-                Importez des fichiers ou cliquez sur « Tester sur un Projet Démo
-                » pour générer le certificat Merkle multi-fichiers.
-              </div>
-            ) : (
-              <>
-                <div className="verdict ok">
-                  <strong>
-                    Projet Scellé : {projectResult.projectName} (
-                    {projectResult.fileCount} fichiers)
-                  </strong>
-                  <div style={{ fontSize: "0.82rem", marginTop: "0.3rem" }}>
-                    Racine de Merkle : <code>{projectResult.merkleRoot}</code>
-                  </div>
-                  <div style={{ fontSize: "0.82rem" }}>
-                    Score IA moyen estimé :{" "}
-                    <strong>{projectResult.averageAiLikelihoodScore}%</strong>
-                  </div>
                 </div>
-                <div className="code-box" style={{ marginTop: "0.9rem" }}>
-                  <ul className="check-list">
-                    {projectResult.fileAudits.map((fa) => (
-                      <li key={fa.path}>
-                        ✅ <strong>{fa.path}</strong> ({fa.bytes} o) — SHA-256{" "}
-                        <code>{fa.sha256.slice(0, 12)}…</code> · Preuve Merkle (
-                        {fa.merkleProof.length} étapes) · IA {fa.aiLikelihoodScore}%
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="actions">
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() =>
-                      downloadCertificateJson(
-                        projectResult.certificate,
-                        projectResult.projectName
-                      )
-                    }
-                  >
-                    Télécharger le Certificat Projet (.veritas.json)
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-      {activeTab === "metadata" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Audit Forensique des Métadonnées Binaires</h2>
-            <p className="panel-desc">
-              Inspecte les octets bruts (magic bytes, structure PDF{" "}
-              <code>%%EOF</code>, chunks PNG, traces Photoshop/Canva, signatures
-              ComfyUI/Stable Diffusion/Midjourney et marqueurs{" "}
-              <strong>C2PA</strong>).
-            </p>
-            <div className="field">
-              <label htmlFor="bin-upload">
-                Analyser un fichier local (PDF, PNG, JPEG, WebP)
-              </label>
-              <input
-                id="bin-upload"
-                type="file"
-                accept=".pdf,image/png,image/jpeg,image/webp"
-                className="input"
-                onChange={handleBinaryFileUpload}
-              />
-            </div>
-            <div className="actions">
-              <button
-                className="btn btn-danger"
-                disabled={metaLoading}
-                onClick={() => runMetadataPreset("pdf_edited")}
-              >
-                Preset : PDF Modifié (2× %%EOF)
-              </button>
-              <button
-                className="btn btn-danger"
-                disabled={metaLoading}
-                onClick={() => runMetadataPreset("png_ai")}
-              >
-                Preset : PNG ComfyUI / SD
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={metaLoading}
-                onClick={() => runMetadataPreset("png_c2pa")}
-              >
-                Preset : Image C2PA Authentique
-              </button>
-            </div>
-            <div className="code-box" style={{ marginTop: "1.25rem" }}>
-              <strong>Documentation OpenAPI 3.1 (13 endpoints actifs) :</strong>
-              <div style={{ marginTop: "0.4rem" }}>
-                <a
-                  href="/api/v1/openapi.json"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: "#38bdf8" }}
-                >
-                  Ouvrir /api/v1/openapi.json &rarr;
-                </a>
-                {" · "}
-                <a
-                  href="/api/v1/health"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: "#34d399" }}
-                >
-                  Statut /api/v1/health &rarr;
-                </a>
-              </div>
-            </div>
-          </section>
 
-          <section className="panel">
-            <h2>Rapport d’Inspection Binaire</h2>
-            <p className="panel-desc">{metaLabel}</p>
-            {!metaResult ? (
-              <div className="code-box">
-                Importez un fichier PDF/PNG/JPG ou cliquez sur un preset à
-                gauche pour inspecter ses métadonnées cachées.
-              </div>
-            ) : (
-              <>
                 <div
-                  className={`verdict ${
-                    metaResult.verdict === "CLEAN_METADATA" ? "ok" : "fail"
-                  }`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "1rem",
+                    marginTop: "1.15rem",
+                    paddingTop: "1rem",
+                    borderTop: "1px solid var(--border)",
+                  }}
                 >
-                  <strong>
-                    Verdict : {metaResult.verdict} — Score Anomalie :{" "}
-                    {metaResult.metadataAnomalyScore}/100
-                  </strong>
-                </div>
-                <div className="metric-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">Format Détecté</div>
-                    <div className="metric-val">{metaResult.detectedFormat}</div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Magic Bytes</div>
-                    <div className="metric-val">
-                      {metaResult.magicBytesValid ? "VALIDE" : "USURPÉ"}
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">C2PA / JUMBF</div>
-                    <div className="metric-val">
-                      {metaResult.c2paMarkerPresent ? "PRÉSENT" : "ABSENT"}
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">Signatures IA</div>
-                    <div className="metric-val">
-                      {metaResult.aiGeneratorSignatures.length}
-                    </div>
-                  </div>
-                </div>
-                <div className="code-box" style={{ marginTop: "1rem" }}>
-                  <strong>Constats Forensiques :</strong>
-                  <ul className="check-list">
-                    {metaResult.findings.map((f, i) => (
-                      <li key={i}>• {f}</li>
-                    ))}
-                  </ul>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-      {activeTab === "master" && (
-        <div style={{ display: "grid", gap: "1.5rem" }}>
-          <div className="grid-2">
-            <section className="panel">
-              <h2>Master Audit Complet (Tous les Moteurs en 1 Clic)</h2>
-              <p className="panel-desc">
-                Exécute simultanément Crypto, Texte, Benford, FFT 2D, ELA,
-                dHash, Claim NLI + Méta-Modèle Veritas et scelle le rapport
-                d’audit en Ed25519.
-              </p>
-              <div className="actions">
-                <button
-                  className="btn btn-primary"
-                  disabled={masterLoading}
-                  onClick={() => runMasterScenario("authentic")}
-                >
-                  {masterLoading
-                    ? "Audit..."
-                    : "Scénario A : Dossier Authentique"}
-                </button>
-                <button
-                  className="btn btn-danger"
-                  disabled={masterLoading}
-                  onClick={() => runMasterScenario("attack")}
-                >
-                  Scénario B : Attaque Multi-Vecteurs
-                </button>
-              </div>
-              {masterResult && (
-                <div
-                  className={`verdict ${
-                    masterResult.auditSummary.trustScore >= 60 ? "ok" : "fail"
-                  }`}
-                >
-                  <strong>
-                    {masterResult.auditSummary.title} — Score :{" "}
-                    {masterResult.auditSummary.trustScore}/100 (
-                    {masterResult.auditSummary.trustVerdict})
-                  </strong>
-                  <div style={{ fontSize: "0.84rem", marginTop: "0.35rem" }}>
-                    Méta-Modèle :{" "}
-                    <strong>
-                      {masterResult.auditSummary.metaPrediction.predictedClass}
-                    </strong>{" "}
-                    (Authenticité{" "}
-                    {masterResult.auditSummary.metaPrediction.authenticityScore}
-                    %) · Moteurs :{" "}
-                    {masterResult.auditSummary.enginesExecuted.join(", ")}
-                  </div>
-                  <div className="actions">
-                    <button
-                      className="btn btn-secondary"
-                      onClick={() => openPrintableAuditReport(masterResult)}
-                    >
-                      Exporter Rapport Officiel (PDF / HTML)
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section className="panel">
-              <h2>Diff de Provenance & Détection de Réécriture IA</h2>
-              <p className="panel-desc">
-                Compare deux versions d’un document pour détecter toute
-                altération de chiffres ou réécriture stylistique par IA.
-              </p>
-              <div className="field">
-                <label htmlFor="diff-orig">Version Originale</label>
-                <textarea
-                  id="diff-orig"
-                  className="textarea"
-                  style={{ minHeight: "72px" }}
-                  value={diffOriginal}
-                  onChange={(e) => setDiffOriginal(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="diff-mod">Version Modifiée</label>
-                <textarea
-                  id="diff-mod"
-                  className="textarea"
-                  style={{ minHeight: "72px" }}
-                  value={diffModified}
-                  onChange={(e) => setDiffModified(e.target.value)}
-                />
-              </div>
-              <button
-                className="btn btn-primary"
-                onClick={handleRunDiff}
-                disabled={diffLoading}
-              >
-                {diffLoading ? "Comparaison..." : "Comparer les deux versions"}
-              </button>
-              {diffResult && (
-                <div
-                  className={`verdict ${
-                    diffResult.identical ? "ok" : "fail"
-                  }`}
-                >
-                  <strong>Verdict : {diffResult.verdict}</strong>
-                  <p style={{ fontSize: "0.85rem", marginTop: "0.25rem" }}>
-                    {diffResult.summary}
+                  <p style={{ color: "var(--muted)", fontSize: "0.88rem", maxWidth: "680px" }}>
+                    {demoResult.summary}
                   </p>
-                  <div style={{ fontSize: "0.8rem", marginTop: "0.3rem" }}>
-                    Taux de changement : {(diffResult.changeRatio * 100).toFixed(1)}% ·
-                    Chiffres altérés :{" "}
-                    {diffResult.numericChanges.numbersAltered ? "OUI" : "NON"} ·
-                    Variation IA : {diffResult.aiShift.delta >= 0 ? "+" : ""}
-                    {diffResult.aiShift.delta} pts
-                  </div>
+                  <Link href={demoResult.studioHref} className="btn btn-primary" style={{ padding: "0.55rem 1.05rem", fontSize: "0.84rem" }}>
+                    {c.openFullTool}
+                  </Link>
                 </div>
-              )}
-            </section>
-          </div>
-
-          <section className="panel">
-            <h2>Galerie Visuelle HD — Mind Map, Architecture & Feuille de Route</h2>
-            <p className="panel-desc">
-              Vue complète du projet Veritas pour les présentations, jurys de
-              concours et recruteurs.
-            </p>
-            <div className="grid-2">
-              <img
-                src="/visuals/veritas-mindmap.jpg"
-                alt="Carte Mentale VERITAS"
-                style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
-              />
-              <img
-                src="/visuals/veritas-architecture.jpg"
-                alt="Architecture Système VERITAS"
-                style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
-              />
-            </div>
-            <img
-              src="/visuals/veritas-roadmap-7days.jpg"
-              alt="Feuille de Route 7 Jours VERITAS"
-              style={{
-                width: "100%",
-                marginTop: "1rem",
-                borderRadius: "12px",
-                border: "1px solid #1e293b",
-              }}
-            />
-          </section>
-        </div>
-      )}
-      {activeTab === "attribution" && (
-        <div className="grid-2">
-          <section className="panel">
-            <h2>Attribution Multimodale & Deepfake Forensics</h2>
-            <p className="panel-desc">
-              Sépare strictement <strong>AI Generation Likelihood</strong>,{" "}
-              <strong>AI Assisted Likelihood</strong>,{" "}
-              <strong>AI Content Ratio</strong> et la{" "}
-              <strong>probabilité conditionnelle P(Famille | IA)</strong> avec
-              catégorie <code>INDETERMINATE</code> obligatoire si les preuves
-              sont insuffisantes.
-            </p>
-            <div className="actions">
-              <button
-                className="btn btn-primary"
-                disabled={attrLoading}
-                onClick={() => runAttributionPreset("text_gpt")}
-              >
-                Texte (GPT/Claude/Gemini/LLaMA/Mistral)
-              </button>
-              <button
-                className="btn btn-danger"
-                disabled={attrLoading}
-                onClick={() => runAttributionPreset("image_faceswap")}
-              >
-                Image & Face-Swap (MJ/DALL-E/SD/Flux)
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={attrLoading}
-                onClick={() => runAttributionPreset("video_sora")}
-              >
-                Vidéo (Sora/Runway/Kling)
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={attrLoading}
-                onClick={() => runAttributionPreset("audio_clone")}
-              >
-                Audio (ElevenLabs/Whisper/Suno)
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={attrLoading}
-                onClick={() => runAttributionPreset("code_ai")}
-              >
-                Code (Copilot/Claude/GPT)
-              </button>
-            </div>
-
-            {attrResult && (
-              <>
-                <div className="metric-grid">
-                  <div className="metric-card">
-                    <div className="metric-label">AI Generation Likelihood</div>
-                    <div className="metric-val">
-                      {attrResult.fingerprint.probabilities.aiGenerationLikelihood}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">AI Assisted Likelihood</div>
-                    <div className="metric-val">
-                      {attrResult.fingerprint.probabilities.aiAssistedLikelihood}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">AI Content Ratio</div>
-                    <div className="metric-val">
-                      {attrResult.fingerprint.probabilities.aiContentRatioPercent}%
-                    </div>
-                  </div>
-                  <div className="metric-card">
-                    <div className="metric-label">P(Famille | IA)</div>
-                    <div className="metric-val" style={{ fontSize: "0.95rem" }}>
-                      {
-                        attrResult.fingerprint.probabilities
-                          .conditionalAttribution.topFamily
-                      }
-                    </div>
-                  </div>
-                </div>
-                <div className="code-box" style={{ marginTop: "1rem" }}>
-                  <div>
-                    <strong>Note Probabiliste :</strong>{" "}
-                    {
-                      attrResult.fingerprint.probabilities
-                        .conditionalAttribution.note
-                    }
-                  </div>
-                  {attrResult.fingerprint.deepfakeMetrics && (
-                    <div style={{ marginTop: "0.4rem" }}>
-                      <strong>Deepfake / Face-Swap :</strong>{" "}
-                      {attrResult.fingerprint.deepfakeMetrics.faceSwapSuspected
-                        ? "SUSPECTÉ"
-                        : "NON"}{" "}
-                      (Discontinuité :{" "}
-                      {
-                        attrResult.fingerprint.deepfakeMetrics
-                          .boundaryDiscontinuityScore
-                      }
-                      /100)
-                    </div>
-                  )}
-                  {attrResult.fingerprint.audioMetrics && (
-                    <div style={{ marginTop: "0.4rem" }}>
-                      <strong>Indice Clone Vocal :</strong>{" "}
-                      {attrResult.fingerprint.audioMetrics.voiceCloneIndex}/100
-                    </div>
-                  )}
-                  {attrResult.fingerprint.videoMetrics && (
-                    <div style={{ marginTop: "0.4rem" }}>
-                      <strong>Cohérence Temporelle Vidéo :</strong>{" "}
-                      {attrResult.fingerprint.videoMetrics.temporalCoherenceScore}
-                      /100 ({attrResult.fingerprint.videoMetrics.interFrameAnomalySpikes}{" "}
-                      sauts)
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-
-          <section className="panel">
-            <h2>Rapport d’Enquête — Les 9 Questions Forensiques</h2>
-            <p className="panel-desc">{attrLabel}</p>
-            {!attrResult ? (
-              <div className="code-box">
-                Cliquez sur une des 5 modalités à gauche pour générer le rapport
-                structuré répondant aux 9 questions forensiques.
-              </div>
-            ) : (
-              <div className="code-box">
-                <ul className="check-list">
-                  {attrResult.questions.map((q) => (
-                    <li key={q.id}>
-                      <strong>
-                        {q.id} [{q.answer}]
-                      </strong>{" "}
-                      — {q.question}
-                      <div style={{ color: "#94a3b8", fontSize: "0.78rem" }}>
-                        {q.explanation}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
               </div>
             )}
-          </section>
-        </div>
-      )}
-      {activeTab === "continuity" && (
-        <section className="panel">
-          <h2>Veritas Continuity Engine — Reconstruction de Filiation (20 Transformations + 5 Distracteurs)</h2>
-          <p className="panel-desc">
-            Expérience Phase 1 : à partir d’une image source originale, Veritas
-            génère <strong>20 versions transformées</strong> (luminosité,
-            contraste, gamma, JPEG, flou, bruit, recadrage 10 %/18 %, retouche
-            Photoshop, Moiré écran, chaînes combinées) +{" "}
-            <strong>5 images sans rapport</strong>, puis mesure le taux de
-            filiations retrouvées, le taux de faux rapprochements et le{" "}
-            <strong>Veritas Robustness Index</strong>.
-          </p>
-          <div className="actions">
-            <button
-              className="btn btn-primary"
-              onClick={handleRunContinuity20}
-              disabled={contLoading}
-            >
-              {contLoading
-                ? "Reconstruction du graphe de filiation..."
-                : "Lancer l'Expérience 20 Transformations + 5 Distracteurs"}
-            </button>
           </div>
-
-          {contReport && (
-            <>
-              <div className="metric-grid">
-                <div className="metric-card">
-                  <div className="metric-label">Filiations Retrouvées</div>
-                  <div className="metric-val">
-                    {contReport.recoveredLineages} / {contReport.transformedTotal} (
-                    {contReport.recoveryRatePercent}%)
-                  </div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-label">Faux Rapprochements</div>
-                  <div className="metric-val">
-                    {contReport.falseMatches} / {contReport.distractorTotal} (
-                    {contReport.falseMatchRatePercent}%)
-                  </div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-label">Veritas Robustness Index</div>
-                  <div className="metric-val">
-                    {contReport.veritasRobustnessIndex} / 100
-                  </div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-label">SHA-256 Source</div>
-                  <div className="metric-val" style={{ fontSize: "0.85rem" }}>
-                    {contReport.sourceSha256.slice(0, 14)}…
-                  </div>
-                </div>
-              </div>
-
-              <div className="code-box" style={{ marginTop: "1rem" }}>
-                <strong>
-                  Veritas Lineage Graph (VERIFIED_LINK = preuve SHA-256 ·
-                  INFERRED_LINEAGE = filiation estimée · UNRELATED = rejeté) :
-                </strong>
-                <ul className="check-list">
-                  {contReport.entries.map((e) => (
-                    <li key={e.id}>
-                      {e.correct ? "✅" : "⚠️"} <code>{e.id}</code> [{e.linkType}]{" "}
-                      <strong>{e.label}</strong> — Continuité :{" "}
-                      <strong>{e.continuityScore}%</strong>
-                      {e.estimatedTransformations.length > 0 && (
-                        <span>
-                          {" "}
-                          · Transformations inférées :{" "}
-                          <code>{e.estimatedTransformations.join(", ")}</code>
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </>
-          )}
         </section>
-      )}
-      {activeTab === "evidence" && (
-        <section className="panel">
-          <h2>{t.headings.evidenceTitle}</h2>
-          <p className="panel-desc">{t.headings.evidenceDesc}</p>
-          <div className="actions">
-            <button
-              className="btn btn-primary"
-              disabled={evLoading}
-              onClick={() => runEvidenceScenario("consistent")}
-            >
-              {t.actions.runEvidenceOk}
-            </button>
-            <button
-              className="btn btn-danger"
-              disabled={evLoading}
-              onClick={() => runEvidenceScenario("conflict")}
-            >
-              {t.actions.runEvidenceConflict}
-            </button>
+
+        {/* 5-Pole Studio Map */}
+        <section>
+          <div className="section-heading">
+            <div className="section-eyebrow">{c.mapEyebrow}</div>
+            <h2 className="section-title">{c.mapTitle}</h2>
+            <p className="section-sub">{c.mapSub}</p>
           </div>
 
-          {evResult && (
-            <div className="grid-2" style={{ marginTop: "1rem" }}>
-              <div className="code-box">
-                <strong>
-                  1. Reality Consistency Engine (Score :{" "}
-                  {evResult.realityReport?.consistencyScore ?? 100}/100)
-                </strong>
-                {evResult.realityReport?.contradictions.length === 0 ? (
-                  <div style={{ color: "#34d399", marginTop: "0.4rem" }}>
-                    ✅ Aucune contradiction spatiale, temporelle, physique ou
-                    documentaire détectée.
-                  </div>
-                ) : (
-                  <ul className="check-list">
-                    {evResult.realityReport?.contradictions.map((c, idx) => (
-                      <li key={idx}>
-                        ❌ <strong>[{c.subsystem}]</strong> {c.detail}
-                        <div style={{ color: "#94a3b8", fontSize: "0.76rem" }}>
-                          Explication alternative : {c.alternativeExplanation}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+          <div className="bento-grid">
+            {c.poles.map((pole) => (
+              <Link
+                key={pole.num}
+                href={pole.href}
+                className="bento-card"
+                style={{ textDecoration: "none", display: "block" }}
+              >
+                <div className="pillar-num">{pole.num}</div>
+                <h3 style={{ fontSize: "1.05rem", marginTop: "0.3rem" }}>{pole.title}</h3>
+                <p style={{ fontSize: "0.84rem", color: "var(--muted)", marginTop: "0.4rem" }}>
+                  {pole.items}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
 
-              <div className="code-box">
-                <strong>
-                  2. Unknown Pattern OOD :{" "}
-                  {evResult.unknownPatternReport?.isOutOfDistribution
-                    ? `NOVELTY (${evResult.unknownPatternReport.candidateClusterId})`
-                    : evResult.unknownPatternReport?.nearestKnownCluster}
-                </strong>
-                <div style={{ marginTop: "0.3rem", color: "#94a3b8" }}>
-                  Distance OOD : {evResult.unknownPatternReport?.oodDistanceScore} —{" "}
-                  {evResult.unknownPatternReport?.note}
-                </div>
-                <div style={{ marginTop: "0.8rem" }}>
-                  <strong>
-                    3. Independent Dispute Protocol :{" "}
-                    {evResult.disputeReport?.consensus}
-                  </strong>
-                  <ul className="check-list">
-                    {evResult.disputeReport?.engineVerdicts.map((v) => (
-                      <li key={v.engineName}>
-                        • <strong>{v.engineName}</strong> : [{v.verdict}] (
-                        {v.score}/100) — {v.rationale}
-                      </li>
-                    ))}
-                  </ul>
-                  <div style={{ marginTop: "0.4rem", color: "#fbbf24" }}>
-                    {evResult.disputeReport?.revisedConclusion}
-                  </div>
-                </div>
-              </div>
+        {/* Bottom Trust Telemetry Strip */}
+        <section className="telemetry-strip">
+          {c.stats.map((s) => (
+            <div key={s.label} className="telemetry-stat">
+              <div className="telemetry-num">{s.value}</div>
+              <div className="telemetry-label">{s.label}</div>
             </div>
-          )}
+          ))}
         </section>
-      )}
-      {activeTab === "capture" && (
-        <section className="panel">
-          <h2>{t.headings.captureTitle}</h2>
-          <p className="panel-desc">{t.headings.captureDesc}</p>
-          <div className="actions">
-            <button
-              className="btn btn-primary"
-              disabled={capLoading}
-              onClick={() => runCaptureScenario("intact")}
-            >
-              {t.actions.runCaptureIntact}
-            </button>
-            <button
-              className="btn btn-danger"
-              disabled={capLoading}
-              onClick={() => runCaptureScenario("tampered")}
-            >
-              {t.actions.runCaptureTampered}
-            </button>
-          </div>
-
-          {capReport && (
-            <>
-              <div
-                className={`verdict ${
-                  capReport.overallVerdict === "INTACT" ? "ok" : "fail"
-                }`}
-              >
-                <strong>
-                  Verdict : {capReport.overallVerdict} — Intégrité Temporelle :{" "}
-                  {capReport.integrityPercent}% ({capReport.validSegments}/
-                  {capReport.totalExpectedSegments} segments valides)
-                </strong>
-                <div style={{ fontSize: "0.82rem", marginTop: "0.3rem" }}>
-                  {capReport.attestationNote}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: `repeat(${Math.max(1, capReport.timeline.length)}, 1fr)`,
-                  gap: "0.5rem",
-                  marginTop: "1rem",
-                }}
-              >
-                {capReport.timeline.map((seg) => {
-                  const bg =
-                    seg.status === "VALID"
-                      ? "rgba(52, 211, 153, 0.2)"
-                      : seg.status === "MISSING"
-                        ? "rgba(251, 191, 36, 0.2)"
-                        : "rgba(248, 113, 113, 0.22)";
-                  const border =
-                    seg.status === "VALID"
-                      ? "#34d399"
-                      : seg.status === "MISSING"
-                        ? "#fbbf24"
-                        : "#f87171";
-                  return (
-                    <div
-                      key={seg.index}
-                      style={{
-                        background: bg,
-                        border: `1px solid ${border}`,
-                        borderRadius: "10px",
-                        padding: "0.75rem",
-                        fontSize: "0.82rem",
-                      }}
-                    >
-                      <strong>Segment {seg.index}</strong>
-                      <div>{seg.status}</div>
-                      <div style={{ fontSize: "0.74rem", color: "#cbd5e1" }}>
-                        {seg.detail}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
-      )}
+      </main>
     </div>
   );
 }

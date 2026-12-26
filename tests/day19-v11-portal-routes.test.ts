@@ -68,7 +68,9 @@ describe("Veritas v11.0 — Portal Routes, Live GET Endpoints & 325-Test Milesto
     expect(lic).toContain("All Rights Reserved");
   });
 
-  it("325. VERITAS v11.0 — 325/325 Automated Tests Milestone Verified!", () => {
+  it("325. VERITAS v12.5 — Showcase (/), 5-Pole Studio (/studio) & Official Brand Logo verified!", () => {
     expect(fs.existsSync(path.join(root, "src/app/page.tsx"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "src/app/studio/page.tsx"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "public/brand/veritas-logo.jpg"))).toBe(true);
   });
 });

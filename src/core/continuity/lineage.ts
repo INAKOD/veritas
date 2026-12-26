@@ -46,6 +46,7 @@ export interface LineageBenchmarkEntry {
   continuityScore: number;
   correct: boolean;
   estimatedTransformations: string[];
+  previewMatrix?: number[][];
 }
 
 export interface Continuity20BenchmarkReport {
@@ -285,6 +286,7 @@ export function runContinuity20Benchmark(
       continuityScore: cmp.continuityScore,
       correct: linked,
       estimatedTransformations: cmp.estimatedTransformations,
+      previewMatrix: v.matrix,
     });
   }
 
@@ -302,6 +304,7 @@ export function runContinuity20Benchmark(
       continuityScore: cmp.continuityScore,
       correct: !linked,
       estimatedTransformations: cmp.estimatedTransformations,
+      previewMatrix: d.matrix,
     });
   }
 

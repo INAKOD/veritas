@@ -180,6 +180,56 @@ interface ForensicsApiResponse {
   trustReport: VeritasTrustReport;
 }
 
+function MatrixThumbnail({
+  matrix,
+  alt,
+}: {
+  matrix?: number[][];
+  alt: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !matrix || matrix.length === 0) return;
+    const h = matrix.length;
+    const w = matrix[0].length;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const imgData = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const v = Math.max(0, Math.min(255, Math.round(matrix[y][x])));
+        const idx = (y * w + x) * 4;
+        imgData.data[idx] = v;
+        imgData.data[idx + 1] = v;
+        imgData.data[idx + 2] = v;
+        imgData.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }, [matrix]);
+
+  if (!matrix || matrix.length === 0) return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-label={alt}
+      style={{
+        width: "100%",
+        height: "92px",
+        objectFit: "cover",
+        borderRadius: "8px",
+        border: "1px solid var(--border)",
+        background: "#020504",
+        display: "block",
+      }}
+    />
+  );
+}
+
 function makePresetMatrix(kind: "natural" | "tampered" | "moire"): number[][] {
   const size = 32;
   const mat = Array.from({ length: size }, (_, y) =>
@@ -3814,6 +3864,57 @@ export default function VeritasStudioPage() {
                   <div className="metric-val" style={{ fontSize: "0.85rem" }}>
                     {contReport.sourceSha256.slice(0, 14)}…
                   </div>
+                </div>
+              </div>
+
+              <div style={{ marginTop: "1.25rem" }}>
+                <div style={{ fontSize: "0.86rem", fontWeight: 700, marginBottom: "0.65rem", color: "var(--accent-2)" }}>
+                  Galerie Visuelle Générée — Les 20 Versions Transformées de ton Image + 5 Distracteurs :
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))",
+                    gap: "0.75rem",
+                  }}
+                >
+                  {contReport.entries.map((e) => {
+                    const isDistractor = e.category === "distractor";
+                    const borderColor =
+                      e.linkType === "VERIFIED_LINK"
+                        ? "#00e5cc"
+                        : e.linkType === "INFERRED_LINEAGE"
+                          ? "rgba(16, 185, 129, 0.55)"
+                          : "rgba(248, 113, 113, 0.45)";
+                    return (
+                      <div
+                        key={e.id}
+                        style={{
+                          background: "rgba(4, 10, 8, 0.9)",
+                          border: `1px solid ${borderColor}`,
+                          borderRadius: "12px",
+                          padding: "0.6rem",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.4rem",
+                        }}
+                      >
+                        <MatrixThumbnail matrix={e.previewMatrix} alt={e.label} />
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.72rem" }}>
+                          <code style={{ color: "var(--accent-2)", fontWeight: 700 }}>{e.id}</code>
+                          <strong style={{ color: isDistractor ? "var(--danger)" : "var(--ok)" }}>
+                            {e.continuityScore}%
+                          </strong>
+                        </div>
+                        <div style={{ fontSize: "0.76rem", fontWeight: 600, lineHeight: 1.25 }}>
+                          {e.label}
+                        </div>
+                        <div style={{ fontSize: "0.68rem", color: "var(--muted)" }}>
+                          {e.correct ? "✅" : "⚠️"} {e.linkType}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

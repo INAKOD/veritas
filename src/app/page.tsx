@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   AiInvolvementLevel,
   VerificationResult,
@@ -24,6 +24,12 @@ import type {
 } from "@/core/ml";
 import type { NineQuestionInvestigationReport } from "@/core/attribution";
 import type { Continuity20BenchmarkReport } from "@/core/continuity";
+import type {
+  DisputeProtocolReport,
+  RealityConsistencyReport,
+  UnknownPatternReport,
+} from "@/core/evidence";
+import { TRANSLATIONS, type Lang } from "@/core/i18n/translations";
 
 type TabId =
   | "certify"
@@ -35,7 +41,14 @@ type TabId =
   | "metadata"
   | "master"
   | "attribution"
-  | "continuity";
+  | "continuity"
+  | "evidence";
+
+interface EvidenceApiResponse {
+  realityReport?: RealityConsistencyReport;
+  unknownPatternReport?: UnknownPatternReport;
+  disputeReport?: DisputeProtocolReport;
+}
 
 interface MasterAuditResponse {
   auditSummary: {
@@ -138,6 +151,26 @@ function makeCameraPreset(kind: "paper" | "blurry" | "screen"): number[][] {
 }
 
 export default function VeritasStudioPage() {
+  const [lang, setLang] = useState<Lang>("fr");
+  const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("veritas_lang") as Lang | null;
+      if (saved === "fr" || saved === "en" || saved === "tr") {
+        setLang(saved);
+      }
+    } catch {}
+  }, []);
+
+  function changeLang(next: Lang) {
+    setLang(next);
+    try {
+      window.localStorage.setItem("veritas_lang", next);
+      document.documentElement.lang = next;
+    } catch {}
+  }
+
   const [activeTab, setActiveTab] = useState<TabId>("certify");
 
   // --- Tab 1: Certification ---
@@ -216,6 +249,90 @@ export default function VeritasStudioPage() {
   const [contLoading, setContLoading] = useState(false);
   const [contReport, setContReport] =
     useState<Continuity20BenchmarkReport | null>(null);
+
+  // --- Tab 11: Evidence Intelligence (Reality Gap, Unknown OOD & Dispute) ---
+  const [evLoading, setEvLoading] = useState(false);
+  const [evResult, setEvResult] = useState<EvidenceApiResponse | null>(null);
+
+  async function runEvidenceScenario(kind: "consistent" | "conflict") {
+    setEvLoading(true);
+    try {
+      const payload =
+        kind === "consistent"
+          ? {
+              evidenceItems: [
+                {
+                  id: "PHOTO_01",
+                  type: "photo",
+                  timestampIso: "2026-12-25T14:00:00Z",
+                  location: { lat: 0.4162, lon: 9.4673, label: "Libreville" },
+                  lightingAzimuthDeg: 210,
+                  weather: "sunny",
+                  claimedDate: "2026-12-25",
+                },
+                {
+                  id: "VIDEO_01",
+                  type: "video",
+                  timestampIso: "2026-12-25T14:08:00Z",
+                  location: { lat: 0.417, lon: 9.468, label: "Libreville" },
+                  lightingAzimuthDeg: 215,
+                  weather: "sunny",
+                  audioEvent: "crowd",
+                  visualEvent: "crowd",
+                },
+              ],
+              features: {
+                cryptoValid: 1,
+                fftAnomaly: 0.05,
+                elaTamper: 0.06,
+                textAiLikelihood: 0.14,
+                benfordAnomaly: 0.07,
+                spoofRisk: 0.02,
+              },
+            }
+          : {
+              evidenceItems: [
+                {
+                  id: "PHOTO_A",
+                  type: "photo",
+                  timestampIso: "2026-12-25T14:00:00Z",
+                  location: { lat: 48.8566, lon: 2.3522, label: "Paris" },
+                  lightingAzimuthDeg: 90,
+                  weather: "sunny",
+                  claimedDate: "2026-11-01",
+                },
+                {
+                  id: "VIDEO_B",
+                  type: "video",
+                  timestampIso: "2026-12-25T14:10:00Z",
+                  location: { lat: 0.4162, lon: 9.4673, label: "Libreville" },
+                  lightingAzimuthDeg: 230,
+                  weather: "rainy",
+                  audioEvent: "siren",
+                  visualEvent: "quiet_street",
+                },
+              ],
+              features: {
+                cryptoValid: 1,
+                fftAnomaly: 0.95,
+                elaTamper: 0.92,
+                textAiLikelihood: 0.05,
+                benfordAnomaly: 0.95,
+                spoofRisk: 0.9,
+              },
+            };
+
+      const res = await fetch("/api/v1/evidence/investigate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) setEvResult(data);
+    } finally {
+      setEvLoading(false);
+    }
+  }
 
   async function handleRunContinuity20() {
     setContLoading(true);
@@ -771,22 +888,29 @@ export default function VeritasStudioPage() {
       <header className="header">
         <div>
           <div className="badge">
-            <span className="dot" /> Veritas v7.0 — Evidence Intelligence :
-            Continuity Engine (Filiation 20 Transforms) + 18 APIs + 250 Tests
+            <span className="dot" /> {t.badge}
           </div>
-          <h1 className="title">VERITAS Evidence Intelligence</h1>
-          <p className="subtitle">
-            <em>Not just detecting what’s fake. Understanding what happened.</em>{" "}
-            — Reconstruction de filiation numérique (<strong>Continuity Engine</strong>),
-            attribution probabiliste 5 modalités, forensique mathématique et
-            certification Ed25519/Merkle.
-          </p>
+          <h1 className="title">{t.title}</h1>
+          <p className="subtitle">{t.subtitle}</p>
         </div>
-        <div className="pill-row">
-          <span className="pill">Continuity Engine</span>
-          <span className="pill">10 Onglets</span>
-          <span className="pill">18 APIs OpenAPI</span>
-          <span className="pill">250 Tests ✓</span>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.6rem" }}>
+          <div style={{ display: "flex", gap: "0.4rem" }}>
+            {(["fr", "en", "tr"] as Lang[]).map((code) => (
+              <button
+                key={code}
+                className={`tab ${lang === code ? "active" : ""}`}
+                style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
+                onClick={() => changeLang(code)}
+              >
+                {code === "fr" ? "FR" : code === "en" ? "EN" : "TR"}
+              </button>
+            ))}
+          </div>
+          <div className="pill-row" style={{ marginTop: 0 }}>
+            <span className="pill">11 Tabs</span>
+            <span className="pill">19 APIs OpenAPI</span>
+            <span className="pill">275 Tests ✓</span>
+          </div>
         </div>
       </header>
 
@@ -795,61 +919,67 @@ export default function VeritasStudioPage() {
           className={`tab ${activeTab === "certify" ? "active" : ""}`}
           onClick={() => setActiveTab("certify")}
         >
-          1. Certification & Preuve Crypto
+          {t.tabs.certify}
         </button>
         <button
           className={`tab ${activeTab === "text" ? "active" : ""}`}
           onClick={() => setActiveTab("text")}
         >
-          2. Forensique Texte & Loi de Benford
+          {t.tabs.text}
         </button>
         <button
           className={`tab ${activeTab === "pixels" ? "active" : ""}`}
           onClick={() => setActiveTab("pixels")}
         >
-          3. Forensique Pixels (FFT 2D, ELA & dHash)
+          {t.tabs.pixels}
         </button>
         <button
           className={`tab ${activeTab === "camera" ? "active" : ""}`}
           onClick={() => setActiveTab("camera")}
         >
-          4. Caméra Live & Anti-Spoofing
+          {t.tabs.camera}
         </button>
         <button
           className={`tab ${activeTab === "ml" ? "active" : ""}`}
           onClick={() => setActiveTab("ml")}
         >
-          5. IA Training, Fact-Check & Benchmark
+          {t.tabs.ml}
         </button>
         <button
           className={`tab ${activeTab === "project" ? "active" : ""}`}
           onClick={() => setActiveTab("project")}
         >
-          6. Audit Projet Multi-Fichiers (Merkle)
+          {t.tabs.project}
         </button>
         <button
           className={`tab ${activeTab === "metadata" ? "active" : ""}`}
           onClick={() => setActiveTab("metadata")}
         >
-          7. Métadonnées (PDF/PNG/C2PA) & API
+          {t.tabs.metadata}
         </button>
         <button
           className={`tab ${activeTab === "master" ? "active" : ""}`}
           onClick={() => setActiveTab("master")}
         >
-          8. Master Audit, Diff IA & Mind Map
+          {t.tabs.master}
         </button>
         <button
           className={`tab ${activeTab === "attribution" ? "active" : ""}`}
           onClick={() => setActiveTab("attribution")}
         >
-          9. Attribution IA, Deepfake & 9 Questions
+          {t.tabs.attribution}
         </button>
         <button
           className={`tab ${activeTab === "continuity" ? "active" : ""}`}
           onClick={() => setActiveTab("continuity")}
         >
-          10. Continuity Engine (Filiation & 20 Transforms)
+          {t.tabs.continuity}
+        </button>
+        <button
+          className={`tab ${activeTab === "evidence" ? "active" : ""}`}
+          onClick={() => setActiveTab("evidence")}
+        >
+          {t.tabs.evidence}
         </button>
       </nav>
 
@@ -2245,6 +2375,86 @@ export default function VeritasStudioPage() {
                 </ul>
               </div>
             </>
+          )}
+        </section>
+      )}
+      {activeTab === "evidence" && (
+        <section className="panel">
+          <h2>{t.headings.evidenceTitle}</h2>
+          <p className="panel-desc">{t.headings.evidenceDesc}</p>
+          <div className="actions">
+            <button
+              className="btn btn-primary"
+              disabled={evLoading}
+              onClick={() => runEvidenceScenario("consistent")}
+            >
+              {t.actions.runEvidenceOk}
+            </button>
+            <button
+              className="btn btn-danger"
+              disabled={evLoading}
+              onClick={() => runEvidenceScenario("conflict")}
+            >
+              {t.actions.runEvidenceConflict}
+            </button>
+          </div>
+
+          {evResult && (
+            <div className="grid-2" style={{ marginTop: "1rem" }}>
+              <div className="code-box">
+                <strong>
+                  1. Reality Consistency Engine (Score :{" "}
+                  {evResult.realityReport?.consistencyScore ?? 100}/100)
+                </strong>
+                {evResult.realityReport?.contradictions.length === 0 ? (
+                  <div style={{ color: "#34d399", marginTop: "0.4rem" }}>
+                    ✅ Aucune contradiction spatiale, temporelle, physique ou
+                    documentaire détectée.
+                  </div>
+                ) : (
+                  <ul className="check-list">
+                    {evResult.realityReport?.contradictions.map((c, idx) => (
+                      <li key={idx}>
+                        ❌ <strong>[{c.subsystem}]</strong> {c.detail}
+                        <div style={{ color: "#94a3b8", fontSize: "0.76rem" }}>
+                          Explication alternative : {c.alternativeExplanation}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="code-box">
+                <strong>
+                  2. Unknown Pattern OOD :{" "}
+                  {evResult.unknownPatternReport?.isOutOfDistribution
+                    ? `NOVELTY (${evResult.unknownPatternReport.candidateClusterId})`
+                    : evResult.unknownPatternReport?.nearestKnownCluster}
+                </strong>
+                <div style={{ marginTop: "0.3rem", color: "#94a3b8" }}>
+                  Distance OOD : {evResult.unknownPatternReport?.oodDistanceScore} —{" "}
+                  {evResult.unknownPatternReport?.note}
+                </div>
+                <div style={{ marginTop: "0.8rem" }}>
+                  <strong>
+                    3. Independent Dispute Protocol :{" "}
+                    {evResult.disputeReport?.consensus}
+                  </strong>
+                  <ul className="check-list">
+                    {evResult.disputeReport?.engineVerdicts.map((v) => (
+                      <li key={v.engineName}>
+                        • <strong>{v.engineName}</strong> : [{v.verdict}] (
+                        {v.score}/100) — {v.rationale}
+                      </li>
+                    ))}
+                  </ul>
+                  <div style={{ marginTop: "0.4rem", color: "#fbbf24" }}>
+                    {evResult.disputeReport?.revisedConclusion}
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
         </section>
       )}

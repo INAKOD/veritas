@@ -1,59 +1,62 @@
-# VERITAS — AI Provenance, Forensics & Certification Engine (v5.0 Final)
+# VERITAS — Evidence Intelligence Platform (v10.0)
+
+> *Not just detecting what's fake. Understanding what happened.*
 
 [![Démo Live Vercel](https://img.shields.io/badge/Tester_Veritas_Live-veritas--nine--theta.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://veritas-nine-theta.vercel.app)
 [![Veritas CI](https://github.com/INAKOD/veritas/actions/workflows/ci.yml/badge.svg)](https://github.com/INAKOD/veritas/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/Tests_Automatis%C3%A9s-200%2F200_PASS-0ea5e9?style=for-the-badge)
-![OpenAPI](https://img.shields.io/badge/OpenAPI_3.1-16_Endpoints-818cf8?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests_Automatis%C3%A9s-315%2F315_PASS-0ea5e9?style=for-the-badge)
+![OpenAPI](https://img.shields.io/badge/OpenAPI_3.1-20_Endpoints-818cf8?style=for-the-badge)
+![i18n](https://img.shields.io/badge/Languages-FR_%7C_EN_%7C_TR-f59e0b?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-ef4444?style=for-the-badge)
 
-**Veritas** est une plateforme complète d'intelligence artificielle, de forensique mathématique, de vision anti-spoofing + OCR et de certification cryptographique permettant de **vérifier, prouver et certifier** l'authenticité des documents, contenus et projets numériques.
+**Veritas** est une plateforme d’**Evidence Intelligence** trilingue (**Français / English / Türkçe**) qui combine **preuve cryptographique** (*Ed25519, SHA-256, Arbre de Merkle*), **forensique mathématique** (*FFT 2D, ELA, Loi de Benford, Entropie, dHash, Métadonnées PDF/PNG/C2PA*), **reconstruction de filiation numérique** (*Continuity Engine*), **attribution IA multimodale** (*5 modalités + garde-fou `INDETERMINATE`*), **Reality Gap**, **Unknown OOD**, **Dispute Protocol** et **Trusted Capture**.
 
-- **Démo interactive en ligne (8 onglets + Galerie HD)** : https://veritas-nine-theta.vercel.app
-- **Spécification OpenAPI 3.1 (16 endpoints)** : https://veritas-nine-theta.vercel.app/api/v1/openapi.json
-- **Modèle IA Pré-Entraîné Live** : https://veritas-nine-theta.vercel.app/api/v1/training/model
-- **Étude complète, Carte Mentale & Architecture Visuelle** : [docs/ETUDE_ET_MINDMAP.md](./docs/ETUDE_ET_MINDMAP.md)
+- **Application Live (12 onglets trilingues `FR` / `EN` / `TR`)** : https://veritas-nine-theta.vercel.app
+- **Spécification OpenAPI 3.1 (20 endpoints)** : https://veritas-nine-theta.vercel.app/api/v1/openapi.json
+- **Rapport de Recherche Trilingue (FR / EN / TR)** : [docs/VERITAS_RESEARCH_REPORT_FR_EN_TR.md](./docs/VERITAS_RESEARCH_REPORT_FR_EN_TR.md)
+- **Étude & Carte Mentale HD** : [docs/ETUDE_ET_MINDMAP.md](./docs/ETUDE_ET_MINDMAP.md)
 
 ![Carte Mentale VERITAS](./docs/assets/veritas-mindmap.jpg)
 
 ---
 
-## Architecture & Modules Implémentés (v3.5)
+## Les 7 Piliers de Veritas Evidence Intelligence
 
-1. **Moteur Cryptographique (`src/core/crypto/`)** : SHA-256 déterministe, JSON canonique, **Arbre de Merkle** avec preuves d'inclusion, signatures asymétriques **Ed25519**, certificats `veritas-cert-v1` (statut IA), export `.veritas.json` et **QR Code SVG vérifiable**.
-2. **Moteur Mathématique & Forensique (`src/core/forensics/`)** : **FFT 2D (Cooley-Tukey)**, **Error Level Analysis / SRM Heatmap**, **Loi de Benford** ($\chi^2$, MAD, KL-Divergence), **Entropie de Shannon / Burstiness**, **dHash 64-bit + Hamming**, **Audit Métadonnées Binaires** (`PDF %%EOF`, `PNG`, `JPEG`, `WebP`, `C2PA`, traces Photoshop/ComfyUI/Midjourney/SD) et **Veritas Trust Score (0–100)**.
-3. **Moteur Vision, Caméra Live & OCR (`src/core/vision/`)** : Netteté par variance du Laplacien, détection de reflets spéculaires d'écran, cadrage **Sobel 2D**, **anti-spoofing Moiré temps réel** et **OCR navigateur (`tesseract.js`)**.
-4. **Cerveau IA, MLOps & Orchestrateur (`src/core/ml/`)** : **Méta-Modèle Veritas entraînable** (régression logistique L2 + F1/ROC-AUC/Matrice de Confusion), **Datasets & Augmentation**, **Vérificateur Factuel (Claim NLI)**, **Benchmark Adversarial Live** et **Orchestrateur Master Full-Audit**.
+1. **Veritas Continuity Engine (`src/core/continuity/`)** : Reconstruction de filiation numérique sur 20 transformations réelles + 5 distracteurs (`VERIFIED_LINK` vs `INFERRED_LINEAGE` vs `UNRELATED`, *Veritas Robustness Index*).
+2. **Veritas AI DNA & Attribution 5 Modalités (`src/core/attribution/`)** : Séparation probabiliste stricte (*AI Generation Likelihood*, *AI Assisted Likelihood*, *AI Content Ratio*, $P(\text{Famille} \mid \text{IA})$ avec garde-fou `INDETERMINATE`) sur **Texte, Image/Face-Swap, Vidéo, Audio, Code** + **Enquêteur 9 Questions**.
+3. **Veritas Adversarial Lab (`src/core/ml/benchmark.ts`)** : Suite de 10 attaques adversariales exécutable en direct.
+4. **Veritas Reality Consistency Engine (`src/core/evidence/realityConsistency.ts`)** : Détection de contradictions sur 5 sous-systèmes (*Spatial, Temporel/Météo, Audio-Visuel, Physique éclairage/ombres, Documentaire*).
+5. **Veritas Trusted Capture (`src/core/capture/`)** : Chaînage cryptographique de segments vidéo (`prevHash → chainHash`) + **Carte d’Intégrité Temporelle** par segment.
+6. **Veritas Unknown Pattern Discovery (`src/core/evidence/unknownDetector.ts`)** : Détection *Out-of-Distribution* (OOD) de signatures inconnues.
+7. **Veritas Independent Dispute Protocol (`src/core/evidence/disputeProtocol.ts`)** : Contre-expertise indépendante à 3 moteurs avec transparence des désaccords.
 
-## API REST Complète — 16 Endpoints (`/api/v1/*`)
+---
 
-| Endpoint | Méthode | Rôle |
-| :--- | :---: | :--- |
-| `/api/v1/health` | `GET` | État du moteur, version et modules actifs |
-| `/api/v1/openapi.json` | `GET` | Spécification OpenAPI 3.1 complète |
-| `/api/v1/certify/sign` | `POST` | Scelle un document/contenu (Ed25519 + Merkle + QR Code) |
-| `/api/v1/certify/verify` | `POST` | Vérifie signature, empreinte et intégrité au bit près |
-| `/api/v1/certify/project` | `POST` | Scelle un projet multi-fichiers avec preuves Merkle par fichier |
-| `/api/v1/analyze/text` | `POST` | Entropie, Burstiness, détection statistique IA & Benford |
-| `/api/v1/analyze/forensics` | `POST` | FFT 2D, ELA Heatmap, dHash & Loi de Benford |
-| `/api/v1/analyze/metadata` | `POST` | Audit binaire (magic bytes, PDF `%%EOF`, traces IA, C2PA) |
-| `/api/v1/analyze/diff` | `POST` | Diff de provenance, chiffres altérés & détection réécriture IA |
-| `/api/v1/analyze/live-frame` | `POST` | Scan caméra live & anti-spoofing (papier vs écran) |
-| `/api/v1/analyze/claim` | `POST` | Vérification factuelle d'une affirmation face à des sources |
-| `/api/v1/analyze/full-audit` | `POST` | **Master Orchestrator** : exécute tous les moteurs + Méta-Modèle + certificat signé |
-| `/api/v1/datasets` | `GET / POST` | Gestion, ingestion et augmentation du dataset d'entraînement |
-| `/api/v1/training/train` | `POST` | Entraîne le Méta-Modèle Veritas et le promeut en production |
-| `/api/v1/training/model` | `GET` | Inspecte le Méta-Modèle pré-entraîné actif (poids, F1, ROC-AUC) |
-| `/api/v1/benchmark/run` | `GET / POST` | Exécute la suite de 10 attaques adversariales en direct |
+## Intégration Entreprise — SDK TypeScript (`sdk/veritas-client.ts`)
 
-## Lancer en local & Exécuter les 200 tests
+```ts
+import { VeritasClient } from "./sdk/veritas-client";
+
+const veritas = new VeritasClient("https://veritas-nine-theta.vercel.app");
+const health = await veritas.health();
+const cert = await veritas.signDocument({
+  title: "Contrat-2026.pdf",
+  author: "INAKOD",
+  aiInvolvement: "none",
+  content: "Contenu officiel certifié",
+});
+const lineage = await veritas.runContinuityBenchmark();
+```
+
+---
+
+## Lancer en local & Exécuter les 315 tests
 
 ```bash
 npm install
-npm test        # 200 tests automatisés (13 suites : Crypto, Maths, Vision, ML, Adversarial, API)
+npm test        # 315 tests automatisés (18 suites Vitest)
 npm run build   # Build de production Next.js
 npm run dev     # http://localhost:3000
 ```
-
-## Propriété Intellectuelle
 
 © 2026 **INAKOD** — *All Rights Reserved* (voir [LICENSE](./LICENSE)).

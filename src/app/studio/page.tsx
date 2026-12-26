@@ -658,6 +658,122 @@ export default function VeritasStudioPage() {
   const [mlCustomImageName, setMlCustomImageName] = useState<string>("");
   const [mlInjectStatus, setMlInjectStatus] = useState<string>("");
 
+  // --- Real Manual Reality Gap / Dispute Builder ---
+  const [evCityA, setEvCityA] = useState<"paris" | "libreville" | "istanbul" | "newyork">("paris");
+  const [evCityB, setEvCityB] = useState<"paris" | "libreville" | "istanbul" | "newyork">("paris");
+  const [evTimeA, setEvTimeA] = useState("2026-12-25T14:00:00Z");
+  const [evTimeB, setEvTimeB] = useState("2026-12-25T14:15:00Z");
+  const [evWeatherA, setEvWeatherA] = useState<"sunny" | "rainy" | "cloudy">("sunny");
+  const [evWeatherB, setEvWeatherB] = useState<"sunny" | "rainy" | "cloudy">("rainy");
+  const [evLightA, setEvLightA] = useState(90);
+  const [evLightB, setEvLightB] = useState(235);
+  const [evAudioMismatch, setEvAudioMismatch] = useState(true);
+  const [evImageMatrix, setEvImageMatrix] = useState<number[][] | null>(null);
+  const [evImageName, setEvImageName] = useState("");
+
+  const CITY_COORDS: Record<
+    "paris" | "libreville" | "istanbul" | "newyork",
+    { lat: number; lon: number; label: string }
+  > = {
+    paris: { lat: 48.8566, lon: 2.3522, label: "Paris" },
+    libreville: { lat: 0.4162, lon: 9.4673, label: "Libreville" },
+    istanbul: { lat: 41.0082, lon: 28.9784, label: "Istanbul" },
+    newyork: { lat: 40.7128, lon: -74.006, label: "New York" },
+  };
+
+  async function handleCertifyFileLoad(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    const hex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    setTitle(file.name);
+    setContent(`VERITAS_FILE_PROOF|name=${file.name}|bytes=${file.size}|type=${file.type || "binary"}|sha256=${hex}`);
+  }
+
+  async function handleCameraPhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const { matrix } = await extractMatrixAndBase64(file);
+    if (matrix.length > 0) {
+      await analyzeLiveMatrix(matrix, "webcam");
+    }
+  }
+
+  async function handleEvImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const { matrix } = await extractMatrixAndBase64(file);
+    setEvImageMatrix(matrix);
+    setEvImageName(file.name);
+  }
+
+  async function runCustomEvidenceInvestigation() {
+    setEvLoading(true);
+    try {
+      let fftAnomaly = 0.12;
+      let elaTamper = 0.1;
+      let spoofRisk = 0.05;
+      if (evImageMatrix) {
+        const pRes = await fetch("/api/v1/analyze/forensics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pixelMatrix: evImageMatrix, blockSize: 4 }),
+        });
+        const pData = await pRes.json();
+        if (pRes.ok) {
+          fftAnomaly = Number(((pData.fft?.aiSpectralAnomalyScore ?? 12) / 100).toFixed(4));
+          elaTamper = Number(((pData.ela?.tamperScore ?? 10) / 100).toFixed(4));
+          spoofRisk = pData.fft?.moireSuspected ? 0.85 : 0.08;
+        }
+      }
+
+      const payload = {
+        mode: "full",
+        evidences: [
+          {
+            id: "PREUVE_A",
+            type: "photo",
+            timestampIso: evTimeA,
+            location: CITY_COORDS[evCityA],
+            lightingAzimuthDeg: evLightA,
+            weather: evWeatherA,
+          },
+          {
+            id: "PREUVE_B",
+            type: "video",
+            timestampIso: evTimeB,
+            location: CITY_COORDS[evCityB],
+            lightingAzimuthDeg: evLightB,
+            weather: evWeatherB,
+            audioEvent: evAudioMismatch ? "siren" : "crowd_applause",
+            visualEvent: evAudioMismatch ? "quiet_street" : "crowd_applause",
+          },
+        ],
+        features: {
+          cryptoValid: 0.5,
+          fftAnomaly,
+          elaTamper,
+          textAiLikelihood: 0.18,
+          benfordAnomaly: 0.1,
+          spoofRisk,
+        },
+      };
+
+      const res = await fetch("/api/v1/evidence/investigate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) setEvResult(data);
+    } finally {
+      setEvLoading(false);
+    }
+  }
+
   async function extractMatrixAndBase64(file: File): Promise<{
     matrix: number[][];
     base64: string;
@@ -1920,6 +2036,17 @@ export default function VeritasStudioPage() {
               l’intégrité et le niveau d’intervention de l’IA.
             </p>
             <div className="field">
+              <label htmlFor="certify-real-file">
+                Importer un vrai fichier à sceller (PDF, Image, Audio, Vidéo, Doc — optionnel)
+              </label>
+              <input
+                id="certify-real-file"
+                type="file"
+                className="input"
+                onChange={handleCertifyFileLoad}
+              />
+            </div>
+            <div className="field">
               <label htmlFor="title">Titre du document / projet</label>
               <input
                 id="title"
@@ -2426,7 +2553,20 @@ export default function VeritasStudioPage() {
                 </>
               )}
             </div>
-            <div className="actions" style={{ marginTop: "0.9rem" }}>
+            <div className="field" style={{ marginTop: "0.9rem" }}>
+              <label htmlFor="cam-photo-upload">
+                Ou importer une vraie photo de document (test Anti-Spoof + Netteté + Moiré)
+              </label>
+              <input
+                id="cam-photo-upload"
+                type="file"
+                accept="image/*"
+                className="input"
+                disabled={liveLoading}
+                onChange={handleCameraPhotoUpload}
+              />
+            </div>
+            <div className="actions" style={{ marginTop: "0.6rem" }}>
               <button
                 className="btn btn-secondary"
                 disabled={liveLoading}
@@ -3708,21 +3848,147 @@ export default function VeritasStudioPage() {
         <section className="panel">
           <h2>{t.headings.evidenceTitle}</h2>
           <p className="panel-desc">{t.headings.evidenceDesc}</p>
-          <div className="actions">
-            <button
-              className="btn btn-primary"
-              disabled={evLoading}
-              onClick={() => runEvidenceScenario("consistent")}
-            >
-              {t.actions.runEvidenceOk}
-            </button>
-            <button
-              className="btn btn-danger"
-              disabled={evLoading}
-              onClick={() => runEvidenceScenario("conflict")}
-            >
-              {t.actions.runEvidenceConflict}
-            </button>
+
+          <div className="bento-card" style={{ marginBottom: "1rem" }}>
+            <div className="pillar-num">CONSTRUIRE TON PROPRE DOSSIER D&apos;ENQUÊTE (PREUVE A vs PREUVE B)</div>
+            <div className="grid-2" style={{ marginTop: "0.75rem", gap: "1rem" }}>
+              <div>
+                <div className="field">
+                  <label>Lieu Preuve A</label>
+                  <select
+                    className="select"
+                    value={evCityA}
+                    onChange={(e) => setEvCityA(e.target.value as "paris" | "libreville" | "istanbul" | "newyork")}
+                  >
+                    <option value="paris">Paris (48.85°N, 2.35°E)</option>
+                    <option value="libreville">Libreville (0.41°N, 9.46°E)</option>
+                    <option value="istanbul">Istanbul (41.00°N, 28.97°E)</option>
+                    <option value="newyork">New York (40.71°N, -74.00°W)</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Horodatage Preuve A (ISO)</label>
+                  <input className="input" value={evTimeA} onChange={(e) => setEvTimeA(e.target.value)} />
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label>Météo A &amp; Angle lumière A ({evLightA}°)</label>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <select
+                      className="select"
+                      value={evWeatherA}
+                      onChange={(e) => setEvWeatherA(e.target.value as "sunny" | "rainy" | "cloudy")}
+                    >
+                      <option value="sunny">Ensoleillé</option>
+                      <option value="rainy">Pluvieux</option>
+                      <option value="cloudy">Nuageux</option>
+                    </select>
+                    <input
+                      type="number"
+                      className="input"
+                      style={{ maxWidth: "95px" }}
+                      min={0}
+                      max={360}
+                      value={evLightA}
+                      onChange={(e) => setEvLightA(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="field">
+                  <label>Lieu Preuve B</label>
+                  <select
+                    className="select"
+                    value={evCityB}
+                    onChange={(e) => setEvCityB(e.target.value as "paris" | "libreville" | "istanbul" | "newyork")}
+                  >
+                    <option value="paris">Paris (48.85°N, 2.35°E)</option>
+                    <option value="libreville">Libreville (0.41°N, 9.46°E)</option>
+                    <option value="istanbul">Istanbul (41.00°N, 28.97°E)</option>
+                    <option value="newyork">New York (40.71°N, -74.00°W)</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Horodatage Preuve B (ISO)</label>
+                  <input className="input" value={evTimeB} onChange={(e) => setEvTimeB(e.target.value)} />
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label>Météo B &amp; Angle lumière B ({evLightB}°)</label>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <select
+                      className="select"
+                      value={evWeatherB}
+                      onChange={(e) => setEvWeatherB(e.target.value as "sunny" | "rainy" | "cloudy")}
+                    >
+                      <option value="sunny">Ensoleillé</option>
+                      <option value="rainy">Pluvieux</option>
+                      <option value="cloudy">Nuageux</option>
+                    </select>
+                    <input
+                      type="number"
+                      className="input"
+                      style={{ maxWidth: "95px" }}
+                      min={0}
+                      max={360}
+                      value={evLightB}
+                      onChange={(e) => setEvLightB(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid-2" style={{ marginTop: "0.85rem", gap: "1rem", alignItems: "end" }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Pièce visuelle réelle pour OOD &amp; Dispute Protocol (optionnel)</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="input"
+                  onChange={handleEvImageUpload}
+                />
+                {evImageName && (
+                  <div style={{ fontSize: "0.75rem", color: "var(--accent-2)", marginTop: "0.25rem" }}>
+                    ✓ {evImageName}
+                  </div>
+                )}
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={evAudioMismatch}
+                    onChange={(e) => setEvAudioMismatch(e.target.checked)}
+                  />
+                  Simuler incohérence Audio / Visuel (sirène sur rue calme)
+                </label>
+              </div>
+            </div>
+
+            <div className="actions">
+              <button
+                className="btn btn-primary"
+                disabled={evLoading}
+                onClick={runCustomEvidenceInvestigation}
+              >
+                {evLoading ? "Enquête en cours..." : "Lancer l'Enquête sur mon dossier (Reality Gap + OOD + Dispute)"}
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={evLoading}
+                onClick={() => runEvidenceScenario("consistent")}
+              >
+                {t.actions.runEvidenceOk}
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={evLoading}
+                onClick={() => runEvidenceScenario("conflict")}
+              >
+                {t.actions.runEvidenceConflict}
+              </button>
+            </div>
           </div>
 
           {evResult && (

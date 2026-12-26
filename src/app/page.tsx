@@ -402,29 +402,30 @@ export default function VeritasShowcasePage() {
         const res = await fetch("/api/v1/continuity/benchmark");
         const data = await res.json();
         const ms = Math.round(performance.now() - t0);
-        if (res.ok) {
+        const r = data?.report;
+        if (res.ok && r) {
           setDemoResult({
             kind,
             title: "Veritas Continuity Engine — Benchmark 20 Transformations",
-            badge: `ROBUSTNESS ${data.veritasRobustnessIndex}/100`,
-            badgeOk: data.falseMatchRate === 0,
+            badge: `ROBUSTNESS ${r.veritasRobustnessIndex}/100`,
+            badgeOk: r.falseMatches === 0,
             latencyMs: ms,
             metrics: [
               {
                 label: "Liens retrouvés",
-                value: `${data.recoveredCount} / ${data.totalTransformed}`,
+                value: `${r.recoveredLineages} / ${r.transformedTotal}`,
               },
               {
                 label: "Faux rapprochements",
-                value: `${data.falseMatchesOnDistractors} / ${data.totalDistractors}`,
+                value: `${r.falseMatches} / ${r.distractorTotal}`,
               },
               {
                 label: "Robustness Index",
-                value: `${data.veritasRobustnessIndex} / 100`,
+                value: `${r.veritasRobustnessIndex} / 100`,
               },
               {
-                label: "Similarité moyenne",
-                value: `${Math.round(data.averageLineageScore)}%`,
+                label: "Taux de récupération",
+                value: `${r.recoveryRatePercent}%`,
               },
             ],
             summary:

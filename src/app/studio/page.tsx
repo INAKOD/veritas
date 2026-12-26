@@ -2522,9 +2522,9 @@ export default function VeritasStudioPage() {
               style={{
                 width: "100%",
                 maxHeight: "240px",
-                background: "#050811",
+                background: "#040908",
                 borderRadius: "12px",
-                border: "1px solid #1e293b",
+                border: "1px solid var(--border)",
                 objectFit: "cover",
               }}
             />
@@ -3041,13 +3041,13 @@ export default function VeritasStudioPage() {
               </button>
             </div>
             <div className="code-box" style={{ marginTop: "1.25rem" }}>
-              <strong>Documentation OpenAPI 3.1 (13 endpoints actifs) :</strong>
+              <strong>Documentation OpenAPI 3.1 (20 endpoints actifs) :</strong>
               <div style={{ marginTop: "0.4rem" }}>
                 <a
                   href="/api/v1/openapi.json"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: "#38bdf8" }}
+                  style={{ color: "#00e5cc" }}
                 >
                   Ouvrir /api/v1/openapi.json &rarr;
                 </a>

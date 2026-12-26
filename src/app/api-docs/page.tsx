@@ -43,6 +43,10 @@ export default function ApiDocsPage() {
     <div className="wrap">
       <header className="header">
         <div>
+          <Link href="/" className="brand-lockup" style={{ marginBottom: "0.75rem" }}>
+            <img src="/brand/veritas-logo.jpg" alt="Veritas Logo" className="brand-mark" />
+            <span>VERITAS</span>
+          </Link>
           <div className="badge">
             <span className="dot" /> OpenAPI 3.1 Interactive Explorer — 20 Endpoints
           </div>
@@ -54,6 +58,9 @@ export default function ApiDocsPage() {
         </div>
         <div className="actions">
           <Link href="/" className="btn btn-secondary">
+            Accueil
+          </Link>
+          <Link href="/studio" className="btn btn-secondary">
             &larr; Veritas Studio
           </Link>
           <Link href="/dossier" className="btn btn-primary">
@@ -86,7 +93,7 @@ export default function ApiDocsPage() {
                     <div>
                       <strong
                         style={{
-                          color: method === "get" ? "#34d399" : "#38bdf8",
+                          color: method === "get" ? "#34d399" : "#00e5cc",
                           textTransform: "uppercase",
                           marginRight: "0.5rem",
                         }}
@@ -122,7 +129,7 @@ export default function ApiDocsPage() {
               href="/api/v1/openapi.json"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: "#38bdf8" }}
+              style={{ color: "#00e5cc" }}
             >
               /api/v1/openapi.json
             </a>

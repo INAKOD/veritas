@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Lang } from "@/core/i18n/translations";
 
@@ -30,7 +30,7 @@ const DOSSIER_COPY: Record<
     backBtn: "Retour au Studio",
     sec1Title: "1. Problématique & Approche Scientifique",
     sec1Body:
-      "Les détecteurs d'IA monolithiques souffrent de faux positifs élevés et d'un manque d'explicabilité. Veritas associe preuve cryptographique a priori (SHA-256, Arbre de Merkle, Ed25519) et forensique mathématique a posteriori (FFT 2D, ELA/SRM, Loi de Benford, Entropie/Burstiness, dHash, Métadonnées PDF/PNG/C2PA) dans une architecture modulaire de 20 endpoints OpenAPI 3.1 validée par 325 tests automatisés en CI GitHub Actions.",
+      "Les détecteurs d'IA monolithiques souffrent de faux positifs élevés et d'un manque d'explicabilité. Veritas associe preuve cryptographique a priori (SHA-256, Arbre de Merkle, Ed25519) et forensique mathématique a posteriori (FFT 2D, ELA/SRM, Loi de Benford, Entropie/Burstiness, dHash, Métadonnées PDF/PNG/C2PA) dans une architecture modulaire de 20 endpoints OpenAPI 3.1 validée par 1 530 tests automatisés, 10 400 exécutions de stress et un apprentissage Closed-Loop (Hold-Out F1 100 %) en CI GitHub Actions.",
     sec2Title: "2. Les 7 Piliers d'Evidence Intelligence",
     pillars: [
       "Continuity Engine : reconstruction de filiation numérique sur 20 transformations réelles + 5 distracteurs (20/20 retrouvées, 0 % faux rapprochements, VERIFIED_LINK vs INFERRED_LINEAGE).",
@@ -60,7 +60,7 @@ const DOSSIER_COPY: Record<
     backBtn: "Back to Studio",
     sec1Title: "1. Research Problem & Scientific Approach",
     sec1Body:
-      "Black-box AI detectors suffer from high false positives and weak explainability. Veritas combines a priori cryptographic proofs (SHA-256, Merkle Trees, Ed25519) with a posteriori mathematical forensics (2D FFT, ELA/SRM, Benford's Law, Entropy/Burstiness, dHash, Binary PDF/PNG/C2PA metadata) across 20 OpenAPI 3.1 endpoints verified by 325 automated tests on GitHub Actions CI.",
+      "Black-box AI detectors suffer from high false positives and weak explainability. Veritas combines a priori cryptographic proofs (SHA-256, Merkle Trees, Ed25519) with a posteriori mathematical forensics (2D FFT, ELA/SRM, Benford's Law, Entropy/Burstiness, dHash, Binary PDF/PNG/C2PA metadata) across 20 OpenAPI 3.1 endpoints verified by 1,530 automated tests, 10,400 stress executions, and Closed-Loop ML training (100% Hold-Out F1) on GitHub Actions CI.",
     sec2Title: "2. The 7 Pillars of Evidence Intelligence",
     pillars: [
       "Continuity Engine: Digital Content Lineage Reconstruction across 20 real transformations + 5 distractors (20/20 recovered, 0% false matches, VERIFIED_LINK vs INFERRED_LINEAGE).",
@@ -90,7 +90,7 @@ const DOSSIER_COPY: Record<
     backBtn: "Stüdyoya Dön",
     sec1Title: "1. Araştırma Problemi ve Bilimsel Yaklaşım",
     sec1Body:
-      "Kara kutu yapay zeka tespit araçları yüksek yanlış pozitif oranlarına sahiptir. Veritas, önleyici kriptografik kanıtları (SHA-256, Merkle Ağacı, Ed25519) geriye dönük matematiksel adli bilişimle (2B FFT, ELA/SRM, Benford Yasası, Entropi/Burstiness, dHash, PDF/PNG/C2PA metadata) birleştirerek 20 OpenAPI 3.1 uç noktası ve GitHub Actions CI üzerinde doğrulanan 325 otomatik test sunar.",
+      "Kara kutu yapay zeka tespit araçları yüksek yanlış pozitif oranlarına sahiptir. Veritas, önleyici kriptografik kanıtları (SHA-256, Merkle Ağacı, Ed25519) geriye dönük matematiksel adli bilişimle (2B FFT, ELA/SRM, Benford Yasası, Entropi/Burstiness, dHash, PDF/PNG/C2PA metadata) birleştirerek 20 OpenAPI 3.1 uç noktası, 1.530 otomatik test, 10.400 stres çalıştırması ve Closed-Loop öğrenme (%100 Hold-Out F1) sunar.",
     sec2Title: "2. Evidence Intelligence’ın 7 Sütunu",
     pillars: [
       "Continuity Engine: 20 gerçek dönüşüm + 5 dikkat dağıtıcı üzerinde dijital soy ağacı rekonstrüksiyonu (20/20 kurtarma, %0 yanlış eşleşme).",
@@ -115,25 +115,41 @@ const DOSSIER_COPY: Record<
 
 export default function DossierPage() {
   const [lang, setLang] = useState<Lang>("fr");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("veritas_lang") as Lang | null;
+      if (saved === "fr" || saved === "en" || saved === "tr") setLang(saved);
+    } catch {}
+  }, []);
+  function changeLang(next: Lang) {
+    setLang(next);
+    try {
+      window.localStorage.setItem("veritas_lang", next);
+    } catch {}
+  }
   const c = DOSSIER_COPY[lang];
 
   return (
     <div className="wrap">
       <header className="header">
         <div>
+          <Link href="/" className="brand-lockup no-print" style={{ marginBottom: "0.75rem" }}>
+            <img src="/brand/veritas-logo.jpg" alt="Veritas Logo" className="brand-mark" />
+            <span>VERITAS</span>
+          </Link>
           <div className="badge">
             <span className="dot" /> {c.badge}
           </div>
           <h1 className="title">{c.title}</h1>
           <p className="subtitle">{c.subtitle}</p>
         </div>
-        <div className="actions">
+        <div className="actions no-print">
           {(["fr", "en", "tr"] as Lang[]).map((code) => (
             <button
               key={code}
               className={`tab ${lang === code ? "active" : ""}`}
               style={{ padding: "0.4rem 0.8rem" }}
-              onClick={() => setLang(code)}
+              onClick={() => changeLang(code)}
             >
               {code.toUpperCase()}
             </button>
@@ -141,7 +157,7 @@ export default function DossierPage() {
           <button className="btn btn-primary" onClick={() => window.print()}>
             {c.printBtn}
           </button>
-          <Link href="/" className="btn btn-secondary">
+          <Link href="/studio" className="btn btn-secondary">
             &larr; {c.backBtn}
           </Link>
         </div>
@@ -177,18 +193,18 @@ export default function DossierPage() {
             <img
               src="/visuals/veritas-mindmap.jpg"
               alt="Veritas Mind Map"
-              style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
+              style={{ width: "100%", borderRadius: "12px", border: "1px solid var(--border)" }}
             />
             <img
               src="/visuals/veritas-architecture.jpg"
               alt="Veritas Architecture"
-              style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
+              style={{ width: "100%", borderRadius: "12px", border: "1px solid var(--border)" }}
             />
           </div>
           <img
             src="/visuals/veritas-roadmap-7days.jpg"
             alt="Veritas 7-Day Roadmap"
-            style={{ width: "100%", marginTop: "1rem", borderRadius: "12px", border: "1px solid #1e293b" }}
+            style={{ width: "100%", marginTop: "1rem", borderRadius: "12px", border: "1px solid var(--border)" }}
           />
         </section>
       </div>

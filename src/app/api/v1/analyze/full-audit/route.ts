@@ -16,9 +16,8 @@ import {
   extractNumbersFromText,
 } from "@/core/forensics";
 import {
-  getActiveDataset,
+  getActiveTrainedModel,
   predictWithMetaModel,
-  trainVeritasMetaModel,
   verifyClaimAgainstSources,
 } from "@/core/ml";
 
@@ -122,7 +121,7 @@ export async function POST(request: NextRequest) {
         : undefined,
     });
 
-    const model = trainVeritasMetaModel(getActiveDataset(), { epochs: 200 });
+    const model = getActiveTrainedModel();
     const metaPrediction = predictWithMetaModel(model, {
       cryptoValid: cryptoResult ? (cryptoResult.valid ? 1 : 0) : 0.5,
       fftAnomaly: (fft?.aiSpectralAnomalyScore ?? 0) / 100,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import type {
   AiInvolvementLevel,
   VerificationResult,
@@ -965,9 +966,13 @@ export default function VeritasStudioPage() {
             ))}
           </div>
           <div className="pill-row" style={{ marginTop: 0 }}>
-            <span className="pill">12 Tabs</span>
-            <span className="pill">20 APIs OpenAPI</span>
-            <span className="pill">300 Tests ✓</span>
+            <Link href="/api-docs" className="pill" style={{ color: "#38bdf8", textDecoration: "none" }}>
+              API Explorer (20) &rarr;
+            </Link>
+            <Link href="/dossier" className="pill" style={{ color: "#34d399", textDecoration: "none" }}>
+              Dossier PDF (FR/EN/TR) &rarr;
+            </Link>
+            <span className="pill">325 Tests ✓</span>
           </div>
         </div>
       </header>

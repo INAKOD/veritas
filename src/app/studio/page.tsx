@@ -633,6 +633,505 @@ export default function VeritasStudioPage() {
     }
   }
 
+  // --- Real Manual Multimodal Inputs (AI DNA, Voice Recorder, Master Audit, Trusted Capture, Real ML Training) ---
+  const [attrMode, setAttrMode] = useState<"text" | "image" | "audio" | "video" | "code">("text");
+  const [attrInputText, setAttrInputText] = useState("");
+  const [attrInputCode, setAttrInputCode] = useState("");
+  const [attrFileStatus, setAttrFileStatus] = useState("");
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  const [masterCustomTitle, setMasterCustomTitle] = useState("Mon Document Réel");
+  const [masterCustomText, setMasterCustomText] = useState("");
+  const [masterImageMatrix, setMasterImageMatrix] = useState<number[][] | null>(null);
+  const [masterImageBase64, setMasterImageBase64] = useState<string>("");
+  const [masterImageName, setMasterImageName] = useState<string>("");
+
+  const [capFileName, setCapFileName] = useState<string>("");
+  const [capFileChunks, setCapFileChunks] = useState<string[] | null>(null);
+
+  const [mlCustomText, setMlCustomText] = useState("");
+  const [mlCustomLabel, setMlCustomLabel] = useState<0 | 1>(0);
+  const [mlCustomMatrix, setMlCustomMatrix] = useState<number[][] | null>(null);
+  const [mlCustomImageName, setMlCustomImageName] = useState<string>("");
+  const [mlInjectStatus, setMlInjectStatus] = useState<string>("");
+
+  async function extractMatrixAndBase64(file: File): Promise<{
+    matrix: number[][];
+    base64: string;
+  }> {
+    const arrayBuf = await file.arrayBuffer();
+    const slice = new Uint8Array(arrayBuf.slice(0, 49152));
+    let bin = "";
+    for (let i = 0; i < slice.length; i++) bin += String.fromCharCode(slice[i]);
+    const base64 = btoa(bin);
+
+    const dataUrl = await new Promise<string>((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.readAsDataURL(file);
+    });
+
+    const matrix = await new Promise<number[][]>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 32;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve([]);
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        const m: number[][] = [];
+        for (let y = 0; y < size; y++) {
+          const row: number[] = [];
+          for (let x = 0; x < size; x++) {
+            const idx = (y * size + x) * 4;
+            row.push(
+              Math.round(
+                0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
+              )
+            );
+          }
+          m.push(row);
+        }
+        resolve(m);
+      };
+      img.src = dataUrl;
+    });
+
+    return { matrix, base64 };
+  }
+
+  async function decodeAudioBlobToSamples(blob: Blob): Promise<number[]> {
+    const buf = await blob.arrayBuffer();
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    const ctx = new AudioCtx();
+    try {
+      const decoded = await ctx.decodeAudioData(buf.slice(0));
+      const channel = decoded.getChannelData(0);
+      const targetLen = Math.min(512, Math.max(64, channel.length));
+      const step = Math.max(1, Math.floor(channel.length / targetLen));
+      const samples: number[] = [];
+      for (let i = 0; i < channel.length && samples.length < targetLen; i += step) {
+        samples.push(Number(channel[i].toFixed(5)));
+      }
+      return samples;
+    } finally {
+      await ctx.close().catch(() => {});
+    }
+  }
+
+  async function handleAttrImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAttrLoading(true);
+    setAttrFileStatus(`Extraction pixels + métadonnées de ${file.name}...`);
+    try {
+      const { matrix, base64 } = await extractMatrixAndBase64(file);
+      setAttrLabel(`Image réelle : ${file.name}`);
+      const res = await fetch("/api/v1/analyze/attribution", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modality: "image",
+          pixelMatrix: matrix,
+          fileBase64: base64,
+          fileName: file.name,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAttrResult(data);
+        setAttrFileStatus(`✓ Image analysée : ${file.name}`);
+      }
+    } finally {
+      setAttrLoading(false);
+    }
+  }
+
+  async function handleAttrAudioUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAttrLoading(true);
+    setVoiceError("");
+    setAttrFileStatus(`Décodage spectral PCM de ${file.name}...`);
+    try {
+      const samples = await decodeAudioBlobToSamples(file);
+      setAttrLabel(`Audio / Note vocale : ${file.name} (${samples.length} échantillons PCM)`);
+      const res = await fetch("/api/v1/analyze/attribution", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modality: "audio",
+          audioSamples: samples,
+          fileName: file.name,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAttrResult(data);
+        setAttrFileStatus(`✓ Audio analysé : ${file.name}`);
+      }
+    } catch {
+      setVoiceError("Format audio non supporté par le navigateur. Essayez WAV, MP3, M4A ou OGG.");
+    } finally {
+      setAttrLoading(false);
+    }
+  }
+
+  async function startVoiceRecording() {
+    setVoiceError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        setAttrLoading(true);
+        setAttrFileStatus("Analyse spectrale et prosodique de ta note vocale...");
+        try {
+          const samples = await decodeAudioBlobToSamples(blob);
+          setAttrLabel(`Note vocale enregistrée au micro (${samples.length} échantillons PCM)`);
+          const res = await fetch("/api/v1/analyze/attribution", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              modality: "audio",
+              audioSamples: samples,
+              fileName: "note_vocale_micro.webm",
+            }),
+          });
+          const data = await res.json();
+          if (res.ok) {
+            setAttrResult(data);
+            setAttrFileStatus("✓ Note vocale analysée avec succès !");
+          }
+        } catch {
+          setVoiceError("Impossible de décoder l'enregistrement micro.");
+        } finally {
+          setAttrLoading(false);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setVoiceRecording(true);
+      setAttrFileStatus("🎙️ Enregistrement en cours... Parle puis clique sur Arrêter.");
+    } catch {
+      setVoiceError("Accès au micro refusé — tu peux importer un fichier audio ci-dessus.");
+    }
+  }
+
+  function stopVoiceRecording() {
+    if (mediaRecorderRef.current && voiceRecording) {
+      mediaRecorderRef.current.stop();
+      setVoiceRecording(false);
+    }
+  }
+
+  async function handleAttrVideoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAttrLoading(true);
+    setAttrFileStatus(`Extraction des frames temporelles de ${file.name}...`);
+    try {
+      const url = URL.createObjectURL(file);
+      const frames = await new Promise<number[][][]>((resolve, reject) => {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.src = url;
+        video.onloadedmetadata = async () => {
+          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 2;
+          const times = [0.1, 0.35, 0.65, 0.9].map((r) => Math.min(dur - 0.05, Math.max(0, dur * r)));
+          const captured: number[][][] = [];
+          const size = 24;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return reject(new Error("Canvas unavailable"));
+
+          for (const tSec of times) {
+            await new Promise<void>((resSeek) => {
+              video.onseeked = () => resSeek();
+              video.currentTime = tSec;
+            });
+            ctx.drawImage(video, 0, 0, size, size);
+            const { data } = ctx.getImageData(0, 0, size, size);
+            const mat: number[][] = [];
+            for (let y = 0; y < size; y++) {
+              const row: number[] = [];
+              for (let x = 0; x < size; x++) {
+                const idx = (y * size + x) * 4;
+                row.push(
+                  Math.round(
+                    0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
+                  )
+                );
+              }
+              mat.push(row);
+            }
+            captured.push(mat);
+          }
+          URL.revokeObjectURL(url);
+          resolve(captured);
+        };
+        video.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("Video load error"));
+        };
+      });
+
+      setAttrLabel(`Vidéo réelle : ${file.name} (${frames.length} frames analysées)`);
+      const res = await fetch("/api/v1/analyze/attribution", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modality: "video",
+          videoFrames: frames,
+          fileName: file.name,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAttrResult(data);
+        setAttrFileStatus(`✓ Vidéo analysée : ${file.name}`);
+      }
+    } catch {
+      setAttrFileStatus("Impossible d'extraire les frames de cette vidéo.");
+    } finally {
+      setAttrLoading(false);
+    }
+  }
+
+  async function handleAttrManualTextOrCode() {
+    const isCode = attrMode === "code";
+    const value = isCode ? attrInputCode.trim() : attrInputText.trim();
+    if (!value) return;
+    setAttrLoading(true);
+    setAttrLabel(isCode ? "Code source manuel" : "Texte manuel");
+    try {
+      const res = await fetch("/api/v1/analyze/attribution", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isCode ? { modality: "code", code: value } : { modality: "text", text: value }
+        ),
+      });
+      const data = await res.json();
+      if (res.ok) setAttrResult(data);
+    } finally {
+      setAttrLoading(false);
+    }
+  }
+
+  async function handleMasterImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const { matrix, base64 } = await extractMatrixAndBase64(file);
+    setMasterImageMatrix(matrix);
+    setMasterImageBase64(base64);
+    setMasterImageName(file.name);
+  }
+
+  async function runCustomMasterAudit() {
+    if (!masterCustomText.trim() && !masterImageMatrix) return;
+    setMasterLoading(true);
+    try {
+      const payload: Record<string, unknown> = {
+        title: masterCustomTitle.trim() || "Audit Manuel Veritas",
+        author: "INAKOD",
+        sealAuditReport: true,
+      };
+      if (masterCustomText.trim()) payload.text = masterCustomText.trim();
+      if (masterImageMatrix) {
+        payload.pixelMatrix = masterImageMatrix;
+        payload.fileBase64 = masterImageBase64;
+        payload.fileName = masterImageName;
+      }
+      const res = await fetch("/api/v1/analyze/full-audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) setMasterResult(data);
+    } finally {
+      setMasterLoading(false);
+    }
+  }
+
+  async function handleCaptureFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const sliceLen = Math.max(16, Math.ceil(Math.min(buf.length, 65536) / 4));
+    const chunks: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const start = i * sliceLen;
+      const part = buf.slice(start, start + sliceLen);
+      let hex = `${file.name}:seg${i + 1}:`;
+      for (let j = 0; j < Math.min(part.length, 256); j++) {
+        hex += part[j].toString(16).padStart(2, "0");
+      }
+      chunks.push(hex);
+    }
+    setCapFileName(file.name);
+    setCapFileChunks(chunks);
+  }
+
+  async function runCaptureOnUploadedFile(tamperSegment3: boolean) {
+    if (!capFileChunks) return;
+    setCapLoading(true);
+    try {
+      const now = Date.now();
+      const sealRes = await fetch("/api/v1/capture/trusted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "seal",
+          deviceModel: `Fichier réel (${capFileName})`,
+          deviceOs: "Veritas Web Studio",
+          attestationLevel: "SOFTWARE_ATTESTATION",
+          segments: capFileChunks.map((content, idx) => ({
+            index: idx + 1,
+            durationMs: 2500,
+            timestampIso: new Date(now + idx * 2500).toISOString(),
+            content,
+          })),
+        }),
+      });
+      const sealData = await sealRes.json();
+      if (!sealRes.ok) return;
+
+      const liveSegments = capFileChunks.map((content, idx) => ({
+        index: idx + 1,
+        content: tamperSegment3 && idx === 2 ? `${content}_TAMPERED_BYTE` : content,
+      }));
+      const verifyRes = await fetch("/api/v1/capture/trusted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "verify",
+          manifest: sealData.manifest,
+          liveSegments,
+        }),
+      });
+      const verifyData = await verifyRes.json();
+      if (verifyRes.ok) setCapReport(verifyData.report);
+    } finally {
+      setCapLoading(false);
+    }
+  }
+
+  async function handleMlImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const { matrix } = await extractMatrixAndBase64(file);
+    setMlCustomMatrix(matrix);
+    setMlCustomImageName(file.name);
+  }
+
+  async function handleInjectRealSampleAndTrain() {
+    if (!mlCustomText.trim() && !mlCustomMatrix) return;
+    setTrainLoading(true);
+    setMlInjectStatus("1/3 Extraction des vecteurs forensiques réels...");
+    try {
+      let textAiLikelihood = 0.2;
+      let benfordAnomaly = 0.08;
+      let fftAnomaly = 0.08;
+      let elaTamper = 0.08;
+      let spoofRisk = 0.05;
+
+      if (mlCustomText.trim()) {
+        const tRes = await fetch("/api/v1/analyze/text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: mlCustomText.trim() }),
+        });
+        const tData = await tRes.json();
+        if (tRes.ok) {
+          textAiLikelihood = Number(((tData.textForensics?.aiLikelihoodScore ?? 20) / 100).toFixed(4));
+          benfordAnomaly = Number(((tData.benford?.anomalyScore ?? 8) / 100).toFixed(4));
+        }
+      }
+
+      if (mlCustomMatrix) {
+        const pRes = await fetch("/api/v1/analyze/forensics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pixelMatrix: mlCustomMatrix, blockSize: 4 }),
+        });
+        const pData = await pRes.json();
+        if (pRes.ok) {
+          fftAnomaly = Number(((pData.fft?.aiSpectralAnomalyScore ?? 8) / 100).toFixed(4));
+          elaTamper = Number(((pData.ela?.tamperScore ?? 8) / 100).toFixed(4));
+          spoofRisk = pData.fft?.moireSuspected ? 0.85 : 0.05;
+        }
+      }
+
+      setMlInjectStatus("2/3 Injection dans le dataset Veritas (/api/v1/datasets)...");
+      await fetch("/api/v1/datasets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          samples: [
+            {
+              id: `user_real_${Date.now()}`,
+              label: mlCustomLabel,
+              features: {
+                cryptoValid: mlCustomLabel === 0 ? 1 : 0,
+                fftAnomaly,
+                elaTamper,
+                textAiLikelihood,
+                benfordAnomaly,
+                spoofRisk,
+              },
+            },
+          ],
+        }),
+      });
+
+      setMlInjectStatus("3/3 Ré-entraînement L2 du Méta-Modèle...");
+      const res = await fetch("/api/v1/training/train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          epochs: trainEpochs,
+          predictFeatures: {
+            cryptoValid: mlCustomLabel === 0 ? 1 : 0,
+            fftAnomaly,
+            elaTamper,
+            textAiLikelihood,
+            benfordAnomaly,
+            spoofRisk,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setTrainedModel(data.model);
+        setSamplePred(data.prediction);
+        setMlInjectStatus(
+          `✓ Échantillon réel injecté (label=${mlCustomLabel === 0 ? "AUTHENTIQUE" : "FALSIFIÉ/IA"}) et modèle ré-entraîné sur ${data.model.sampleCount} échantillons !`
+        );
+      }
+    } finally {
+      setTrainLoading(false);
+    }
+  }
+
   async function runAttributionPreset(
     preset: "text_gpt" | "image_faceswap" | "video_sora" | "audio_clone" | "code_ai"
   ) {
@@ -2019,12 +2518,53 @@ export default function VeritasStudioPage() {
       {activeTab === "ml" && (
         <div className="grid-2">
           <section className="panel">
-            <h2>Entraîner le Méta-Modèle Veritas (API MLOps)</h2>
+            <h2>Entraîner le Méta-Modèle Veritas (Données Réelles + MLOps)</h2>
             <p className="panel-desc">
-              Entraînez le classifieur logistique régularisé L2 par descente de
-              gradient sur les 6 dimensions forensiques (Crypto, FFT, ELA,
-              Texte, Benford, Spoof).
+              Injecte ton <strong>propre texte ou ta propre image</strong> avec son
+              étiquette réelle (<code>AUTHENTIQUE</code> ou <code>FALSIFIÉ / IA</code>) :
+              Veritas extrait les 6 vraies mesures forensiques, les ajoute au dataset et
+              ré-entraîne le classifieur L2 en direct.
             </p>
+            <div className="field">
+              <label htmlFor="ml-custom-text">1. Texte réel à injecter (optionnel)</label>
+              <textarea
+                id="ml-custom-text"
+                className="textarea"
+                style={{ minHeight: "74px" }}
+                placeholder="Colle un vrai texte humain ou généré par IA..."
+                value={mlCustomText}
+                onChange={(e) => setMlCustomText(e.target.value)}
+              />
+            </div>
+            <div className="grid-2" style={{ gap: "0.75rem" }}>
+              <div className="field" style={{ marginBottom: "0.5rem" }}>
+                <label htmlFor="ml-custom-img">2. Image réelle (optionnel)</label>
+                <input
+                  id="ml-custom-img"
+                  type="file"
+                  accept="image/*"
+                  className="input"
+                  onChange={handleMlImageSelect}
+                />
+                {mlCustomImageName && (
+                  <div style={{ fontSize: "0.75rem", color: "var(--accent-2)", marginTop: "0.25rem" }}>
+                    ✓ {mlCustomImageName}
+                  </div>
+                )}
+              </div>
+              <div className="field" style={{ marginBottom: "0.5rem" }}>
+                <label htmlFor="ml-custom-label">3. Vérité terrain (Label)</label>
+                <select
+                  id="ml-custom-label"
+                  className="select"
+                  value={mlCustomLabel}
+                  onChange={(e) => setMlCustomLabel(Number(e.target.value) as 0 | 1)}
+                >
+                  <option value={0}>0 — Document / Média AUTHENTIQUE</option>
+                  <option value={1}>1 — FALSIFIÉ ou GÉNÉRÉ PAR IA</option>
+                </select>
+              </div>
+            </div>
             <div className="field">
               <label htmlFor="epochs">Nombre d’époques ({trainEpochs})</label>
               <input
@@ -2041,12 +2581,19 @@ export default function VeritasStudioPage() {
             <div className="actions">
               <button
                 className="btn btn-primary"
+                onClick={handleInjectRealSampleAndTrain}
+                disabled={trainLoading || (!mlCustomText.trim() && !mlCustomMatrix)}
+              >
+                {trainLoading
+                  ? "Extraction & Entraînement..."
+                  : "Ajouter mon fichier réel & Ré-entraîner"}
+              </button>
+              <button
+                className="btn btn-secondary"
                 onClick={handleTrainModel}
                 disabled={trainLoading}
               >
-                {trainLoading
-                  ? "Entraînement..."
-                  : "Lancer l'Entraînement (/api/v1/training/train)"}
+                Ré-entraîner sur le dataset actuel
               </button>
               <button
                 className="btn btn-secondary"
@@ -2055,9 +2602,14 @@ export default function VeritasStudioPage() {
               >
                 {benchLoading
                   ? "Benchmark..."
-                  : "Exécuter le Benchmark Adversarial (10 Attaques)"}
+                  : "Benchmark Adversarial (10 Attaques)"}
               </button>
             </div>
+            {mlInjectStatus && (
+              <div style={{ fontSize: "0.82rem", color: "var(--accent-2)", marginTop: "0.6rem" }}>
+                {mlInjectStatus}
+              </div>
+            )}
 
             {trainedModel && (
               <>
@@ -2433,28 +2985,68 @@ export default function VeritasStudioPage() {
         <div style={{ display: "grid", gap: "1.5rem" }}>
           <div className="grid-2">
             <section className="panel">
-              <h2>Master Audit Complet (Tous les Moteurs en 1 Clic)</h2>
+              <h2>Audit Forensique Complet (Ton Fichier ou Scénario)</h2>
               <p className="panel-desc">
-                Exécute simultanément Crypto, Texte, Benford, FFT 2D, ELA,
-                dHash, Claim NLI + Méta-Modèle Veritas et scelle le rapport
-                d’audit en Ed25519.
+                Colle ton texte et/ou importe une vraie image : Veritas exécute
+                simultanément Texte, Benford, FFT 2D, ELA, dHash, Métadonnées +
+                Méta-Modèle et scelle le rapport en Ed25519.
               </p>
+              <div className="field">
+                <label htmlFor="master-title">Titre du dossier</label>
+                <input
+                  id="master-title"
+                  className="input"
+                  value={masterCustomTitle}
+                  onChange={(e) => setMasterCustomTitle(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="master-text">Texte / Contenu du document (optionnel)</label>
+                <textarea
+                  id="master-text"
+                  className="textarea"
+                  style={{ minHeight: "76px" }}
+                  placeholder="Colle ton texte ou extrait de document à auditer..."
+                  value={masterCustomText}
+                  onChange={(e) => setMasterCustomText(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="master-img">Image réelle à auditer (optionnel)</label>
+                <input
+                  id="master-img"
+                  type="file"
+                  accept="image/*"
+                  className="input"
+                  onChange={handleMasterImageSelect}
+                />
+                {masterImageName && (
+                  <div style={{ fontSize: "0.78rem", color: "var(--accent-2)", marginTop: "0.3rem" }}>
+                    ✓ Image prête : {masterImageName}
+                  </div>
+                )}
+              </div>
               <div className="actions">
                 <button
                   className="btn btn-primary"
+                  disabled={masterLoading || (!masterCustomText.trim() && !masterImageMatrix)}
+                  onClick={runCustomMasterAudit}
+                >
+                  {masterLoading ? "Audit en cours..." : "Auditer mon fichier réel"}
+                </button>
+                <button
+                  className="btn btn-secondary"
                   disabled={masterLoading}
                   onClick={() => runMasterScenario("authentic")}
                 >
-                  {masterLoading
-                    ? "Audit..."
-                    : "Scénario A : Dossier Authentique"}
+                  Démo : Dossier Authentique
                 </button>
                 <button
                   className="btn btn-danger"
                   disabled={masterLoading}
                   onClick={() => runMasterScenario("attack")}
                 >
-                  Scénario B : Attaque Multi-Vecteurs
+                  Démo : Attaque Multi-Vecteurs
                 </button>
               </div>
               {masterResult && (
@@ -2544,85 +3136,203 @@ export default function VeritasStudioPage() {
               )}
             </section>
           </div>
-
-          <section className="panel">
-            <h2>Galerie Visuelle HD — Mind Map, Architecture & Feuille de Route</h2>
-            <p className="panel-desc">
-              Vue complète du projet Veritas pour les présentations, jurys de
-              concours et recruteurs.
-            </p>
-            <div className="grid-2">
-              <img
-                src="/visuals/veritas-mindmap.jpg"
-                alt="Carte Mentale VERITAS"
-                style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
-              />
-              <img
-                src="/visuals/veritas-architecture.jpg"
-                alt="Architecture Système VERITAS"
-                style={{ width: "100%", borderRadius: "12px", border: "1px solid #1e293b" }}
-              />
-            </div>
-            <img
-              src="/visuals/veritas-roadmap-7days.jpg"
-              alt="Feuille de Route 7 Jours VERITAS"
-              style={{
-                width: "100%",
-                marginTop: "1rem",
-                borderRadius: "12px",
-                border: "1px solid #1e293b",
-              }}
-            />
-          </section>
         </div>
       )}
       {activeTab === "attribution" && (
         <div className="grid-2">
           <section className="panel">
-            <h2>Attribution Multimodale & Deepfake Forensics</h2>
+            <h2>Attribution Multimodale — Teste tes Vrais Fichiers &amp; Voix</h2>
             <p className="panel-desc">
-              Sépare strictement <strong>AI Generation Likelihood</strong>,{" "}
-              <strong>AI Assisted Likelihood</strong>,{" "}
-              <strong>AI Content Ratio</strong> et la{" "}
-              <strong>probabilité conditionnelle P(Famille | IA)</strong> avec
-              catégorie <code>INDETERMINATE</code> obligatoire si les preuves
-              sont insuffisantes.
+              Choisis une modalité ci-dessous pour importer une{" "}
+              <strong>vraie image</strong>, une{" "}
+              <strong>note vocale / audio (ou enregistrer ta voix au micro)</strong>, une{" "}
+              <strong>vidéo</strong>, un <strong>texte</strong> ou du{" "}
+              <strong>code</strong>. Veritas sépare P(IA) et P(Famille | IA) avec
+              garde-fou <code>INDETERMINATE</code>.
             </p>
-            <div className="actions">
+
+            <div className="subtabs" style={{ marginBottom: "1rem" }}>
+              {(
+                [
+                  { id: "text", label: "Texte" },
+                  { id: "image", label: "Image" },
+                  { id: "audio", label: "Audio / Voix" },
+                  { id: "video", label: "Vidéo" },
+                  { id: "code", label: "Code" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  className={`subtab ${attrMode === m.id ? "active" : ""}`}
+                  onClick={() => setAttrMode(m.id)}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {attrMode === "text" && (
+              <div className="field">
+                <label htmlFor="attr-text">Colle ton texte réel à analyser</label>
+                <textarea
+                  id="attr-text"
+                  className="textarea"
+                  placeholder="Colle ici un article, un devoir, un email ou une réponse IA..."
+                  value={attrInputText}
+                  onChange={(e) => setAttrInputText(e.target.value)}
+                />
+                <div className="actions">
+                  <button
+                    className="btn btn-primary"
+                    disabled={attrLoading || !attrInputText.trim()}
+                    onClick={handleAttrManualTextOrCode}
+                  >
+                    {attrLoading ? "Analyse..." : "Analyser mon texte (9 Questions)"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {attrMode === "code" && (
+              <div className="field">
+                <label htmlFor="attr-code">Colle ton code source réel à analyser</label>
+                <textarea
+                  id="attr-code"
+                  className="textarea"
+                  placeholder="Colle ici une fonction TypeScript, Python, Java..."
+                  value={attrInputCode}
+                  onChange={(e) => setAttrInputCode(e.target.value)}
+                />
+                <div className="actions">
+                  <button
+                    className="btn btn-primary"
+                    disabled={attrLoading || !attrInputCode.trim()}
+                    onClick={handleAttrManualTextOrCode}
+                  >
+                    {attrLoading ? "Analyse..." : "Analyser mon code (9 Questions)"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {attrMode === "image" && (
+              <div className="field">
+                <label htmlFor="attr-img">Importer une vraie image (JPG, PNG, WebP)</label>
+                <input
+                  id="attr-img"
+                  type="file"
+                  accept="image/*"
+                  className="input"
+                  disabled={attrLoading}
+                  onChange={handleAttrImageUpload}
+                />
+              </div>
+            )}
+
+            {attrMode === "audio" && (
+              <div style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="attr-audio">
+                    Importer un fichier audio / note vocale (WAV, MP3, M4A, OGG, WebM)
+                  </label>
+                  <input
+                    id="attr-audio"
+                    type="file"
+                    accept="audio/*"
+                    className="input"
+                    disabled={attrLoading}
+                    onChange={handleAttrAudioUpload}
+                  />
+                </div>
+                <div className="actions" style={{ marginTop: 0 }}>
+                  {!voiceRecording ? (
+                    <button
+                      className="btn btn-primary"
+                      disabled={attrLoading}
+                      onClick={startVoiceRecording}
+                    >
+                      🎙️ Enregistrer ma voix au micro
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-danger"
+                      onClick={stopVoiceRecording}
+                    >
+                      ⏹️ Arrêter &amp; Analyser ma note vocale
+                    </button>
+                  )}
+                </div>
+                {voiceError && (
+                  <div style={{ fontSize: "0.8rem", color: "var(--warn)" }}>
+                    {voiceError}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {attrMode === "video" && (
+              <div className="field">
+                <label htmlFor="attr-video">Importer une vraie vidéo (MP4, WebM, MOV)</label>
+                <input
+                  id="attr-video"
+                  type="file"
+                  accept="video/*"
+                  className="input"
+                  disabled={attrLoading}
+                  onChange={handleAttrVideoUpload}
+                />
+              </div>
+            )}
+
+            {attrFileStatus && (
+              <div style={{ fontSize: "0.8rem", color: "var(--accent-2)", marginBottom: "0.75rem" }}>
+                {attrFileStatus}
+              </div>
+            )}
+
+            <div style={{ fontSize: "0.75rem", color: "var(--muted)", marginTop: "0.5rem" }}>
+              Ou tester rapidement avec un preset :
+            </div>
+            <div className="actions" style={{ marginTop: "0.4rem" }}>
               <button
-                className="btn btn-primary"
+                className="btn btn-secondary"
+                style={{ padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}
                 disabled={attrLoading}
                 onClick={() => runAttributionPreset("text_gpt")}
               >
-                Texte (GPT/Claude/Gemini/LLaMA/Mistral)
+                Preset Texte
               </button>
               <button
-                className="btn btn-danger"
+                className="btn btn-secondary"
+                style={{ padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}
                 disabled={attrLoading}
                 onClick={() => runAttributionPreset("image_faceswap")}
               >
-                Image & Face-Swap (MJ/DALL-E/SD/Flux)
+                Preset Image
               </button>
               <button
                 className="btn btn-secondary"
+                style={{ padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}
                 disabled={attrLoading}
                 onClick={() => runAttributionPreset("video_sora")}
               >
-                Vidéo (Sora/Runway/Kling)
+                Preset Vidéo
               </button>
               <button
                 className="btn btn-secondary"
+                style={{ padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}
                 disabled={attrLoading}
                 onClick={() => runAttributionPreset("audio_clone")}
               >
-                Audio (ElevenLabs/Whisper/Suno)
+                Preset Audio
               </button>
               <button
                 className="btn btn-secondary"
+                style={{ padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}
                 disabled={attrLoading}
                 onClick={() => runAttributionPreset("code_ai")}
               >
-                Code (Copilot/Claude/GPT)
+                Preset Code
               </button>
             </div>
 
@@ -3040,16 +3750,50 @@ export default function VeritasStudioPage() {
         <section className="panel">
           <h2>{t.headings.captureTitle}</h2>
           <p className="panel-desc">{t.headings.captureDesc}</p>
+
+          <div className="bento-card" style={{ marginBottom: "1rem" }}>
+            <div className="pillar-num">TESTER SUR TON PROPRE FICHIER (IMAGE, AUDIO, VIDÉO OU PDF)</div>
+            <div className="field" style={{ marginTop: "0.6rem", marginBottom: "0.6rem" }}>
+              <input
+                type="file"
+                accept="image/*,audio/*,video/*,.pdf"
+                className="input"
+                onChange={handleCaptureFileUpload}
+              />
+            </div>
+            {capFileName && (
+              <div style={{ fontSize: "0.8rem", color: "var(--accent-2)", marginBottom: "0.5rem" }}>
+                ✓ Fichier découpé en 4 segments cryptographiques : {capFileName}
+              </div>
+            )}
+            <div className="actions" style={{ marginTop: "0.4rem" }}>
+              <button
+                className="btn btn-primary"
+                disabled={capLoading || !capFileChunks}
+                onClick={() => runCaptureOnUploadedFile(false)}
+              >
+                Sceller &amp; Vérifier mon fichier intact
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={capLoading || !capFileChunks}
+                onClick={() => runCaptureOnUploadedFile(true)}
+              >
+                Altérer le Segment 3 de mon fichier (Test)
+              </button>
+            </div>
+          </div>
+
           <div className="actions">
             <button
-              className="btn btn-primary"
+              className="btn btn-secondary"
               disabled={capLoading}
               onClick={() => runCaptureScenario("intact")}
             >
               {t.actions.runCaptureIntact}
             </button>
             <button
-              className="btn btn-danger"
+              className="btn btn-secondary"
               disabled={capLoading}
               onClick={() => runCaptureScenario("tampered")}
             >

@@ -3580,13 +3580,51 @@ export default function VeritasStudioPage() {
           <section className="panel">
             <h2>2. Benchmark Automatique : 20 Transformations + 5 Distracteurs</h2>
             <p className="panel-desc">
-              À partir de <strong>ton Image A importée</strong> (ou de notre image de
-              référence), Veritas génère automatiquement <strong>20 versions transformées</strong>{" "}
+              Importe <strong>n&apos;importe quelle photo ci-dessous</strong> :
+              Veritas génère automatiquement <strong>20 versions transformées</strong>{" "}
               (luminosité, contraste, gamma, JPEG, flou, bruit, recadrage 10 %/18 %,
               retouche Photoshop, Moiré écran, chaînes combinées) +{" "}
               <strong>5 images sans rapport</strong>, puis mesure le{" "}
               <strong>Veritas Robustness Index</strong>.
             </p>
+
+            <div className="bento-card" style={{ marginBottom: "1rem" }}>
+              <div className="pillar-num">IMAGE À SOUMETTRE AUX 20 TRANSFORMATIONS</div>
+              <div className="field" style={{ marginTop: "0.6rem", marginBottom: "0.5rem" }}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="input"
+                  onChange={(e) => loadContinuityImage(e, "source")}
+                />
+              </div>
+              {contSourcePreview ? (
+                <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", marginTop: "0.5rem" }}>
+                  <img
+                    src={contSourcePreview}
+                    alt="Image Benchmark"
+                    style={{
+                      width: "72px",
+                      height: "72px",
+                      objectFit: "cover",
+                      borderRadius: "10px",
+                      border: "1px solid var(--border-strong)",
+                    }}
+                  />
+                  <div style={{ fontSize: "0.82rem" }}>
+                    <strong style={{ color: "var(--accent-2)" }}>✓ Prête : {contSourceName}</strong>
+                    <div style={{ color: "var(--muted)", marginTop: "0.2rem" }}>
+                      Clique sur le bouton vert ci-dessous pour lancer les 20 transformations + 5 distracteurs sur cette image.
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: "0.3rem" }}>
+                  Importe une image JPG/PNG/WebP ici (ou utilise le bouton Démo 1 clic).
+                </p>
+              )}
+            </div>
+
             <div className="actions">
               <button
                 className="btn btn-primary"
@@ -3596,8 +3634,8 @@ export default function VeritasStudioPage() {
                 {contLoading
                   ? "Reconstruction en cours..."
                   : contSourceMatrix
-                    ? `Tester 20 Transformations sur "${contSourceName}"`
-                    : "Importe d'abord une Image A ci-dessus pour la stresser"}
+                    ? `Lancer les 20 Transformations + 5 Distracteurs sur "${contSourceName}"`
+                    : "Choisis une image ci-dessus pour lancer sur ta photo"}
               </button>
               <button
                 className="btn btn-secondary"

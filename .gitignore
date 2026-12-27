@@ -37,3 +37,5 @@ models/weights/
 Thumbs.db
 .vscode/
 .idea/
+
+/real-media.json

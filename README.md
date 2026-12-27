@@ -59,4 +59,25 @@ npm run build   # Build de production Next.js
 npm run dev     # http://localhost:3000
 ```
 
+## Benchmark de filiation sur photographies
+
+Avec Node 22 et les dépendances installées (`npm ci`), lancer `npm run benchmark:real`.
+La commande appelle directement `compareContentLineage` sans modifier ses seuils.
+Elle reste indépendante de `npm test`.
+
+Les [10 photographies](benchmarks/photos.json) viennent de [scikit-image 0.24.0](https://github.com/scikit-image/scikit-image/tree/a160f384523ac70173d069954b7084bee79fb68e/skimage/data).
+Voir les [crédits par image](https://github.com/scikit-image/scikit-image/blob/a160f384523ac70173d069954b7084bee79fb68e/skimage/data/_fetchers.py).
+Le premier lancement télécharge les fichiers dans `data/raw/veritas/`. Chaque lecture vérifie
+le SHA-256 du registre amont. Une erreur interrompt la mesure sans remplacer le rapport précédent.
+Le cache complet permet une exécution hors ligne.
+
+- 30 paires liées, avec trois dérivés encodés puis décodés par photo (JPEG qualité 35, miniature PNG de 96 px sur le grand côté, recadrage central retirant 10 % par bord).
+- 45 paires négatives, une par combinaison de deux originaux distincts.
+- Chaque image est ramenée à 32 × 32 en niveaux de gris. Tout verdict autre que `UNRELATED` compte comme lien. Une égalité de matrices ne prouve pas l’identité des fichiers.
+
+`real-media.json` contient les décisions et scores individuels, la matrice de confusion,
+le rappel, le taux de faux positifs, la précision (nulle au sens JSON si aucun lien prédit)
+et le F1 sur une échelle de 0 à 1. Les paires partagent dix sources et ne sont pas indépendantes.
+Ce petit corpus mesure la filiation visuelle, sans évaluer la détection de contenus IA, l’audio ou la vidéo.
+
 © 2026 **INAKOD** — *All Rights Reserved* (voir [LICENSE](./LICENSE)).

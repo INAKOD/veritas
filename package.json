@@ -9,7 +9,8 @@
     "start": "next start",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "benchmark:real": "vite-node --config vitest.config.ts benchmarks/real-media.ts"
   },
   "dependencies": {
     "next": "^15.3.0",
@@ -25,6 +26,8 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.8.2",
-    "vitest": "^3.1.1"
+    "vitest": "^3.1.1",
+    "sharp": "0.35.6",
+    "vite-node": "3.2.4"
   }
 }
